@@ -1,11 +1,14 @@
 {
-  "name": "sd-sla-suite",
-  "version": "3.0.0",
+  "name": "indozuki-servicepulse",
+  "version": "3.1.0",
   "private": true,
-  "description": "Service Desk SLA & KPI management suite — single self-contained HTML, built for production (no CDNs).",
+  "description": "Indozuki ServicePulse — ITSM KPI, SLA & Escalation Intelligence Suite (single self-contained HTML, no CDNs).",
   "scripts": {
+    "dev": "npm run build && node server.mjs",
+    "start": "node server.mjs",
     "build": "node scripts/build.mjs",
-    "check": "node scripts/build.mjs --check"
+    "check": "node scripts/build.mjs --check",
+    "lint": "node scripts/build.mjs --check"
   },
   "devDependencies": {
     "@fontsource/inter": "5.1.0",

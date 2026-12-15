@@ -79,14 +79,14 @@ const csp = [
 
 const head = `<meta http-equiv="Content-Security-Policy" content="${csp}">
     <meta name="referrer" content="no-referrer">
-    <meta name="generator" content="sd-sla-suite build ${new Date().toISOString()}">
+    <meta name="generator" content="indozuki-servicepulse build ${new Date().toISOString()}">
     <style>/* Fonts: Inter & Plus Jakarta Sans (SIL OFL 1.1) */${fontCss}</style>
     <style>/* Tailwind CSS ${pkg('tailwindcss')} (MIT) — compiled */${tailwindCss}</style>
 ${libs.map(([name, js]) => `    <script>/* ${name} */\n${safeScript(js)}\n</script>`).join('\n')}
     <script>${safeScript(lucideLite)}</script>`;
 
 const out = src.replace(MARK, () => head);
-const outFile = r('dist/SD-SLA-Suite.html');
+const outFile = r('dist/Indozuki-ServicePulse.html');
 writeFileSync(outFile, out);
 const kb = (Buffer.byteLength(out) / 1024).toFixed(0);
 console.log(`Built ${path.relative(ROOT, outFile)}  (${kb} KB, ${Object.keys(iconSubset).length} icons, Tailwind ${(tailwindCss.length / 1024).toFixed(0)} KB)`);
