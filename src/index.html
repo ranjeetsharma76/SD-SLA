@@ -10,10 +10,43 @@
     <!-- @@BUILD_HEAD@@ -->
 
     <style>
+        button:disabled { cursor: not-allowed; opacity: .48; }
+        #email-drawer :focus-visible, #manager-map-drawer :focus-visible {
+            outline: 2px solid var(--ui-accent, #0C66E4);
+            outline-offset: 2px;
+        }
+        :root {
+            --ui-header-from: #090E1A;
+            --ui-header-via: #0F172A;
+            --ui-header-to: #1E293B;
+            --ui-tabbar-bg: rgba(15, 23, 42, 0.92);
+            --ui-accent: #14B8A6;
+            --ui-accent-hover: #0D9488;
+            --ui-accent-light: #2DD4BF;
+            --ui-bg: #F7F8F9;
+        }
         body {
             font-family: 'Inter', system-ui, -apple-system, sans-serif;
-            background-color: #F7F8F9;
+            background-color: var(--ui-bg);
             color: #172B4D;
+        }
+        #top-header {
+            background: linear-gradient(90deg, var(--ui-header-from), var(--ui-header-via), var(--ui-header-to)) !important;
+        }
+        #tab-nav-bar {
+            background-color: var(--ui-tabbar-bg) !important;
+        }
+        .ui-accent-bg {
+            background-color: var(--ui-accent) !important;
+        }
+        .ui-accent-bg:hover {
+            background-color: var(--ui-accent-hover) !important;
+        }
+        .ui-accent-grad {
+            background: linear-gradient(135deg, var(--ui-accent-light), var(--ui-accent-hover)) !important;
+        }
+        .ui-tab-active {
+            border-bottom-color: var(--ui-accent-light) !important;
         }
         h1, h2, h3, h4, .font-display {
             font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
@@ -105,7 +138,7 @@
         <div class="max-w-[1680px] mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
             <!-- Brand & Live Dataset Pill -->
             <div class="flex items-center gap-3 min-w-0">
-                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-brand-400 to-brand-600 flex items-center justify-center text-white shrink-0 shadow-md shadow-brand-500/20">
+                <div class="w-10 h-10 rounded-xl ui-accent-grad flex items-center justify-center text-white shrink-0 shadow-md">
                     <i data-lucide="activity" class="w-5 h-5"></i>
                 </div>
                 <div class="min-w-0">
@@ -130,23 +163,42 @@
             <!-- Header Actions -->
             <div id="header-actions" class="flex items-center gap-2 flex-wrap">
                 <input type="file" id="csv-file-input" accept=".csv,text/csv" class="hidden" onchange="handleFileSelect(event)">
-                <button onclick="document.getElementById('csv-file-input').click()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-brand-500 hover:bg-brand-600 text-white shadow-sm shadow-brand-500/30 transition">
+                <!-- ITSM Platform Source Selector -->
+                <div class="relative">
+                    <button onclick="toggleItsmMenu(event)" class="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl text-xs font-semibold bg-navy-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition" title="Select ITSM tool format (Zoho SDP, ServiceNow, Jira)">
+                        <i data-lucide="check-check" class="w-3.5 h-3.5 text-brand-400"></i>
+                        <span id="itsm-source-badge">Source: Auto</span>
+                        <i data-lucide="chevron-down" class="w-3 h-3 text-slate-400"></i>
+                    </button>
+                    <div id="itsm-menu" onclick="event.stopPropagation()" class="hidden absolute right-0 mt-2 w-72 bg-white rounded-2xl shadow-2xl border border-slate-200 py-2 z-50 text-navy-900">
+                        <div class="px-3.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-brand-600">ITSM Import Format (Auto-Pull Fields)</div>
+                        <div id="itsm-menu-list" class="px-1.5 space-y-0.5"></div>
+                        <div class="px-3.5 pt-2 mt-1 border-t border-slate-100 text-[10.5px] text-slate-500 leading-snug">Check your ticketing platform before or after CSV upload to automatically map its native fields.</div>
+                    </div>
+                </div>
+                <button onclick="document.getElementById('csv-file-input').click()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold ui-accent-bg text-white shadow-sm transition">
                     <i data-lucide="upload" class="w-3.5 h-3.5"></i><span>Upload CSV</span>
                 </button>
-                <button onclick="loadSampleData()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-navy-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition" title="Reload the generated 500-ticket sample">
+                <button onclick="openEmailDrawer()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-navy-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition" title="Email manager queue status, overdue alerts or periodic performance">
+                    <i data-lucide="mail" class="w-3.5 h-3.5 text-brand-400"></i><span>Manager Email</span>
+                </button>
+                <button onclick="loadSampleData()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-navy-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition" title="Reload the generated 12-month sample">
                     <i data-lucide="database" class="w-3.5 h-3.5"></i><span>Sample</span>
                 </button>
                 <button onclick="toggleMappingDrawer(true)" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-navy-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
                     <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i><span>Mapping &amp; SLA Rules</span>
                 </button>
                 <div class="relative">
-                    <button onclick="toggleThemeMenu(event)" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-navy-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition" title="Change chart colour palette">
-                        <i data-lucide="palette" class="w-3.5 h-3.5"></i><span>Palette</span>
+                    <button onclick="toggleThemeMenu(event)" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-navy-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition" title="Change App Color Scheme & Chart Palette">
+                        <i data-lucide="palette" class="w-3.5 h-3.5"></i><span>Color Scheme</span>
                     </button>
-                    <div id="theme-menu" onclick="event.stopPropagation()" class="hidden absolute right-0 mt-2 w-80 bg-white rounded-2xl shadow-2xl border border-slate-200 py-2 z-50 text-navy-900">
-                        <div class="px-3.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-brand-600">Chart colour palette</div>
+                    <div id="theme-menu" onclick="event.stopPropagation()" class="hidden absolute right-0 mt-2 w-80 bg-white rounded-2xl shadow-2xl border border-slate-200 py-2 z-50 text-navy-900 max-h-[82vh] overflow-y-auto">
+                        <div class="px-3.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-brand-600">App Color Scheme (Header &amp; Accents)</div>
+                        <div id="ui-theme-menu-list"></div>
+                        <div class="my-1.5 border-t border-slate-100"></div>
+                        <div class="px-3.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-brand-600">Chart Colour Palette</div>
                         <div id="theme-menu-list"></div>
-                        <div class="px-3.5 pt-2 mt-1 border-t border-slate-100 text-[10.5px] text-slate-500 leading-snug">All palettes are checked for colour-blind separation. Priority (P1–P4) and SLA status colours stay fixed so they always mean the same thing. Applies to screen, PNG and PowerPoint exports.</div>
+                        <div class="px-3.5 pt-2 mt-1 border-t border-slate-100 text-[10.5px] text-slate-500 leading-snug">Priority (P1–P4) and SLA status colours stay fixed for consistency. Applies to screen, PNG and PowerPoint exports.</div>
                     </div>
                 </div>
                 <div class="relative">
@@ -190,6 +242,13 @@
                             <div>
                                 <div class="text-xs font-bold text-navy-900">People-Wise / Help Desk Deck (5 slides)</div>
                                 <div class="text-[10.5px] text-slate-500">Volume, Quadrant + Leaderboard Table</div>
+                            </div>
+                        </button>
+                        <button onclick="generateAudiencePPT('stars'); closeExportMenu()" class="w-full px-3.5 py-2 text-left hover:bg-brand-50 flex items-start gap-2.5 transition">
+                            <div class="w-7 h-7 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center shrink-0 mt-0.5"><i data-lucide="award" class="w-3.5 h-3.5"></i></div>
+                            <div>
+                                <div class="text-xs font-bold text-navy-900">Star Performers &amp; Awards Deck (4 slides)</div>
+                                <div class="text-[10.5px] text-slate-500">Star Individual, Star Team &amp; Hall of Fame</div>
                             </div>
                         </button>
                         <button onclick="generateAudiencePPT('full'); closeExportMenu()" class="w-full px-3.5 py-2 text-left hover:bg-brand-50 flex items-start gap-2.5 transition bg-slate-50/70">
@@ -254,6 +313,10 @@
                     <i data-lucide="table-2" class="w-4 h-4"></i>
                     <span>6. Ticket Explorer</span>
                 </button>
+                <button onclick="switchTab('stars')" data-tab="stars" class="tab-btn flex items-center gap-2 px-4 py-3 text-xs sm:text-sm font-medium border-b-2 border-transparent text-slate-300 hover:text-white whitespace-nowrap transition">
+                    <i data-lucide="award" class="w-4 h-4"></i>
+                    <span>7. Star Performers</span>
+                </button>
             </div>
         </div>
     </header>
@@ -308,11 +371,33 @@
                     <option value="resolved">Resolved in period + open backlog</option>
                 </select>
             </div>
-            <div class="flex flex-col min-w-[165px]">
-                <label class="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Support Group</label>
-                <select id="filter-group" onchange="applyFilters()" class="px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500">
-                    <option value="ALL">All Support Groups</option>
+            <div class="flex flex-col min-w-[175px]">
+                <div class="flex items-center justify-between gap-2 mb-1">
+                    <label class="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Manager</label>
+                    <button type="button" onclick="openManagerMapDrawer()" class="text-[10px] font-bold text-brand-600 hover:text-brand-700 hover:underline flex items-center gap-0.5" title="Map Managers to Support Groups &amp; Escalation Contacts">
+                        <i data-lucide="user-cog" class="w-3 h-3"></i><span>Map &amp; Escalate</span>
+                    </button>
+                </div>
+                <select id="filter-manager" onchange="onManagerFilterChange()" class="px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500">
+                    <option value="ALL">All Managers</option>
                 </select>
+            </div>
+            <div class="flex flex-col min-w-[195px] relative">
+                <label class="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Support Group(s)</label>
+                <button type="button" id="group-multiselect-btn" onclick="toggleGroupMenu(event)" class="px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-200 bg-slate-50 hover:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500 flex items-center justify-between gap-2 text-left text-navy-900">
+                    <span id="group-multiselect-label" class="truncate max-w-[155px]">All Support Groups</span>
+                    <i data-lucide="chevron-down" class="w-3.5 h-3.5 text-slate-400 shrink-0"></i>
+                </button>
+                <div id="group-multiselect-menu" onclick="event.stopPropagation()" class="hidden absolute left-0 top-full mt-1.5 w-72 bg-white rounded-xl shadow-2xl border border-slate-200 z-50 p-2.5">
+                    <div class="flex items-center gap-1.5 mb-2">
+                        <input type="text" id="group-multiselect-search" oninput="renderGroupMultiSelect()" placeholder="Search queues..." class="flex-1 px-2.5 py-1 text-xs rounded-lg border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:border-brand-500">
+                    </div>
+                    <div class="flex items-center justify-between text-[11px] pb-1.5 mb-1.5 border-b border-slate-100">
+                        <button type="button" onclick="selectAllGroups(true)" class="font-semibold text-brand-600 hover:text-brand-700">Select All</button>
+                        <button type="button" onclick="selectAllGroups(false)" class="font-semibold text-slate-500 hover:text-navy-900">Clear (All)</button>
+                    </div>
+                    <div id="group-multiselect-list" class="max-h-56 overflow-y-auto space-y-0.5 text-xs"></div>
+                </div>
             </div>
             <div class="flex flex-col min-w-[120px]">
                 <label class="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Priority</label>
@@ -359,8 +444,12 @@
              TAB 1: LEADERSHIP & SLA
              ===================================================================== -->
         <section id="tab-leadership" class="tab-panel space-y-6">
+            <div id="lead-delivery-desk" class="elevated-card rounded-2xl p-5 print-break-avoid"></div>
             <!-- 6 Executive KPI Cards -->
             <div id="lead-kpi-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4"></div>
+
+            <!-- Top 5 / Top 10 SLA Breach Teams (Big Picture + Collapsible Detail) -->
+            <div id="lead-top-breach-teams" class="elevated-card rounded-2xl p-5 print-break-avoid"></div>
 
             <!-- Service Review Scorecard (MSR / QBR) -->
             <div id="lead-scorecard" class="elevated-card rounded-2xl p-5 print-break-avoid"></div>
@@ -939,6 +1028,85 @@
                 </div>
             </div>
         </section>
+
+        <!-- =====================================================================
+             TAB 7: STAR PERFORMERS & AWARDS (MONTH / QUARTER / HALF-YEAR / YEAR)
+             ===================================================================== -->
+        <section id="tab-stars" class="tab-panel hidden space-y-6">
+            <!-- Period Controls Bar -->
+            <div class="elevated-card rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 border border-amber-200 flex items-center justify-center shrink-0">
+                        <i data-lucide="award" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h2 class="text-sm font-extrabold text-navy-900">Star Performers &amp; Team Recognition</h2>
+                        <p class="text-xs text-slate-500">Top individual &amp; team ranked by SLA %, cleared volume, FCR %, low reopens &amp; MTTR</p>
+                    </div>
+                </div>
+                <div class="flex flex-wrap items-center gap-2 no-print">
+                    <div class="inline-flex rounded-xl bg-slate-100 p-1 gap-0.5">
+                        <button onclick="setStarGranularity('month')" data-star-gran="month" class="star-gran-btn px-3 py-1.5 rounded-lg text-xs font-bold transition">Month</button>
+                        <button onclick="setStarGranularity('quarter')" data-star-gran="quarter" class="star-gran-btn px-3 py-1.5 rounded-lg text-xs font-bold transition">Quarter</button>
+                        <button onclick="setStarGranularity('half')" data-star-gran="half" class="star-gran-btn px-3 py-1.5 rounded-lg text-xs font-bold transition">Half-Year</button>
+                        <button onclick="setStarGranularity('year')" data-star-gran="year" class="star-gran-btn px-3 py-1.5 rounded-lg text-xs font-bold transition">Year</button>
+                        <button onclick="setStarGranularity('current')" data-star-gran="current" class="star-gran-btn px-3 py-1.5 rounded-lg text-xs font-bold transition">Current Filter</button>
+                    </div>
+                    <select id="star-period-select" onchange="onStarPeriodSelect()" class="px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500"></select>
+                    <button onclick="generateAudiencePPT('stars')" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold bg-gradient-to-r from-navy-900 to-navy-800 hover:from-brand-600 hover:to-brand-700 text-white shadow-sm transition">
+                        <i data-lucide="presentation" class="w-3.5 h-3.5 text-brand-400"></i>
+                        <span>Download Awards PPT (.pptx)</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Hero Spotlight: Star Individual + Star Team -->
+            <div id="stars-hero-grid" class="grid grid-cols-1 lg:grid-cols-2 gap-6"></div>
+
+            <!-- Top 3 Podiums: Individuals + Teams -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <div class="elevated-card rounded-2xl p-5 print-break-avoid">
+                    <div class="mb-3">
+                        <h3 class="text-sm font-bold text-navy-900">Top 3 Star Individuals</h3>
+                        <p class="text-xs text-slate-500">Ranked by Composite Star Score (min. 3 cleared tickets when available)</p>
+                    </div>
+                    <div id="stars-ind-podium" class="space-y-3"></div>
+                </div>
+                <div class="elevated-card rounded-2xl p-5 print-break-avoid">
+                    <div class="mb-3">
+                        <h3 class="text-sm font-bold text-navy-900">Top 3 Star Teams</h3>
+                        <p class="text-xs text-slate-500">Support groups ranked by balanced SLA, clearance, quality &amp; speed</p>
+                    </div>
+                    <div id="stars-team-podium" class="space-y-3"></div>
+                </div>
+            </div>
+
+            <!-- Hall of Fame History Table -->
+            <div class="elevated-card rounded-2xl p-5 print-break-avoid">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                    <div>
+                        <h3 id="stars-hof-title" class="text-sm font-bold text-navy-900">Hall of Fame — Period-by-Period Winners</h3>
+                        <p class="text-xs text-slate-500">Click any period row to spotlight that period above</p>
+                    </div>
+                    <span class="text-[11px] text-slate-400">Score = 35% SLA + 25% Cleared Volume + 20% FCR + 10% Low Reopen + 10% Speed</span>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse text-xs sm:text-sm">
+                        <thead>
+                            <tr class="border-b border-slate-200 text-[11px] uppercase tracking-wider text-slate-500 bg-slate-50">
+                                <th class="py-2.5 px-3 font-semibold">Period</th>
+                                <th class="py-2.5 px-3 font-semibold text-right">Tickets</th>
+                                <th class="py-2.5 px-3 font-semibold">Star Individual</th>
+                                <th class="py-2.5 px-3 font-semibold text-right">Ind. SLA / Cleared</th>
+                                <th class="py-2.5 px-3 font-semibold">Star Team</th>
+                                <th class="py-2.5 px-3 font-semibold text-right">Team SLA / Cleared</th>
+                            </tr>
+                        </thead>
+                        <tbody id="stars-hof-tbody" class="divide-y divide-slate-100"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
     </main>
 
     <!-- ==================== DRAWER 1: COLUMN MAPPER & SLA RULES ==================== -->
@@ -956,7 +1124,9 @@
             </div>
             <div class="flex-1 overflow-y-auto p-6 space-y-6">
                 <div>
-                    <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">1. Field Mappings</h4>
+                    <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">1. ITSM Source &amp; Field Mappings</h4>
+                    <p class="text-xs text-slate-500 mb-2.5">Check your ticketing platform to auto-pull its native column headers:</p>
+                    <div id="drawer-itsm-checks" class="grid grid-cols-2 gap-2 mb-4"></div>
                     <div id="mapping-fields-container" class="space-y-2.5"></div>
                 </div>
                 <div class="pt-4 border-t border-slate-200">
@@ -1082,6 +1252,17 @@
                         <p class="text-[11px] text-slate-400 mt-1">Excluded tickets are left out of every metric, chart and export. Set credit % to 0 to hide service credits.</p>
                     </div>
                 </div>
+                <div class="pt-4 border-t border-slate-200 space-y-3">
+                    <div class="flex items-start justify-between gap-2">
+                        <div>
+                            <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500">6. Manager → Support Groups &amp; Escalation</h4>
+                            <p class="text-xs text-slate-500 mt-1">Assign multiple queues, manager email &amp; escalation point per manager.</p>
+                        </div>
+                        <button type="button" onclick="openManagerMapDrawer();" class="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-brand-50 hover:bg-brand-100 text-brand-700 border border-brand-200 transition">
+                            <i data-lucide="user-cog" class="w-3.5 h-3.5"></i><span>Manage ownership</span>
+                        </button>
+                    </div>
+                </div>
             </div>
             <div class="px-6 py-4 border-t border-slate-200 bg-slate-50 flex items-center justify-end gap-2">
                 <button onclick="toggleMappingDrawer(false)" class="px-4 py-2 rounded-xl text-xs font-medium text-slate-600 hover:bg-slate-200">Cancel</button>
@@ -1125,6 +1306,150 @@
         </div>
     </div>
 
+    <!-- ==================== DRAWER 4: MANAGER EMAIL & AUTOMATIC QUEUE DIGEST ==================== -->
+    <div id="email-drawer" class="fixed inset-0 z-50 hidden">
+        <div onclick="closeEmailDrawer()" class="absolute inset-0 bg-navy-900/45 backdrop-blur-[2px]"></div>
+        <div class="absolute inset-y-0 right-0 max-w-2xl w-full bg-white shadow-2xl flex flex-col border-l border-slate-200">
+            <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-navy-900 text-white">
+                <div>
+                    <span class="text-[10px] font-bold uppercase tracking-wider text-brand-400">Manager Notification &amp; Escalation Center</span>
+                    <h3 class="text-base font-bold">Queue reports &amp; escalation drafts</h3>
+                    <p class="text-xs text-slate-300">Review each manager’s queue scope and recipients before opening or downloading a draft.</p>
+                </div>
+                <div class="flex items-center gap-1.5">
+                    <button type="button" onclick="closeEmailDrawer(); openManagerMapDrawer();" class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-navy-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">Edit Managers</button>
+                    <button onclick="closeEmailDrawer()" class="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-navy-800">
+                        <i data-lucide="x" class="w-5 h-5"></i>
+                    </button>
+                </div>
+            </div>
+            <div class="flex-1 overflow-y-auto p-6 space-y-4">
+                <div id="email-scope" class="rounded-xl bg-brand-50 border border-brand-200 px-3 py-2.5 text-xs text-navy-900"></div>
+                <label class="flex items-center gap-2 text-xs text-slate-600"><input type="checkbox" id="email-auto-on-upload" onchange="state.settings.autoEmailOnUpload = this.checked; saveSettings()"> Prepare urgent drafts after CSV upload</label>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <label class="text-xs font-semibold text-slate-600">Report
+                        <select id="email-type-select" onchange="onEmailConfigChange()" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-200 bg-white">
+                            <option value="status">Open queue · SLA and aging snapshot</option>
+                            <option value="month">Monthly resolution performance</option>
+                            <option value="quarter">Quarterly resolution performance</option>
+                            <option value="half">Half-year resolution performance</option>
+                            <option value="year">Annual resolution performance</option>
+                        </select>
+                    </label>
+                    <label id="email-period-row" class="text-xs font-semibold text-slate-600 hidden">Resolved in
+                        <select id="email-period-select" onchange="onEmailConfigChange()" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-200 bg-white"></select>
+                    </label>
+                </div>
+                <div class="rounded-xl border border-slate-200 overflow-hidden">
+                    <div class="px-3.5 py-2.5 bg-slate-50 flex flex-wrap items-center justify-between gap-2">
+                        <h4 class="text-xs font-bold text-navy-900">Batch recipients</h4>
+                        <div class="flex gap-3 text-xs">
+                            <button type="button" onclick="selectAllEmailManagers(true)" class="font-semibold text-brand-700">Select ready</button>
+                            <button type="button" onclick="selectAllEmailManagers(false)" class="font-semibold text-slate-600">Clear</button>
+                        </div>
+                    </div>
+                    <div id="email-recipients-list" class="divide-y divide-slate-100 max-h-56 overflow-y-auto bg-white"></div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                    <label class="font-semibold text-slate-600">Preview manager
+                        <select id="email-manager-select" onchange="changeEmailManager()" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-200 bg-white"></select>
+                    </label>
+                    <label class="font-semibold text-slate-600 self-end flex items-center gap-2 py-2">
+                        <input type="checkbox" id="email-include-tickets" checked onchange="renderEmailPreview()"> Include internal ticket and assignee details
+                    </label>
+                    <div class="rounded-lg bg-slate-50 px-3 py-2 break-words"><strong>To</strong> <span id="email-to-input"></span></div>
+                    <div class="rounded-lg bg-slate-50 px-3 py-2 break-words"><strong>CC</strong> <span id="email-cc-input"></span></div>
+                </div>
+                <label class="block text-xs font-semibold text-slate-600">Subject for this draft
+                    <input type="text" id="email-subject-input" maxlength="160" class="mt-1 w-full px-3 py-2 text-xs rounded-lg border border-slate-200 bg-white">
+                </label>
+                <div>
+                    <div class="flex items-center justify-between mb-1.5">
+                        <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Live Email Preview</span>
+                        <span id="email-queue-count-pill" class="text-[11px] font-semibold text-brand-700"></span>
+                    </div>
+                    <div id="email-preview-box" class="rounded-xl border border-slate-200 bg-white p-4 text-xs text-slate-800 space-y-3 max-h-[340px] overflow-y-auto"></div>
+                </div>
+            </div>
+            <div class="px-6 py-4 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                    <button type="button" id="btn-email-copy" disabled onclick="copyManagerEmailText()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-white border border-slate-200 hover:bg-slate-100 text-navy-900 transition">
+                        <i data-lucide="copy" class="w-3.5 h-3.5 text-brand-600"></i><span>Copy</span>
+                    </button>
+                    <button type="button" id="btn-email-mailto" disabled onclick="launchManagerMailto()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-navy-900 hover:bg-slate-800 text-white transition">
+                        <i data-lucide="send" class="w-3.5 h-3.5"></i><span>Mail App</span>
+                    </button>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button type="button" id="btn-email-single" disabled onclick="downloadManagerEml()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-800 hover:bg-navy-900 text-white transition">
+                        <i data-lucide="download" class="w-3.5 h-3.5"></i><span>Download Draft (.eml)</span>
+                    </button>
+                    <button type="button" id="btn-batch-eml" disabled onclick="downloadBatchManagerEmls()" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold ui-accent-bg text-white shadow-sm transition">
+                        <i data-lucide="mail" class="w-3.5 h-3.5"></i><span>Download Batch (.zip)</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== DRAWER 5: DEDICATED MANAGER -> SUPPORT GROUP & ESCALATION MAPPING ==================== -->
+    <div id="manager-map-drawer" class="fixed inset-0 z-50 hidden">
+        <div onclick="closeManagerMapDrawer()" class="absolute inset-0 bg-navy-900/45 backdrop-blur-[2px]"></div>
+        <div class="absolute inset-y-0 right-0 max-w-2xl w-full bg-white shadow-2xl flex flex-col border-l border-slate-200">
+            <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-navy-900 text-white">
+                <div>
+                    <span class="text-[10px] font-bold uppercase tracking-wider text-brand-400">Ownership &amp; Escalation Matrix</span>
+                    <h3 class="text-base font-bold">Group ownership &amp; escalation</h3>
+                    <p class="text-xs text-slate-300">Route queue alerts to the people accountable for them.</p>
+                </div>
+                <button onclick="closeManagerMapDrawer()" class="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-navy-800">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <div class="flex-1 overflow-y-auto p-6 space-y-5">
+                <section class="space-y-3">
+                    <div class="flex flex-wrap items-start justify-between gap-2">
+                        <div><h4 class="text-sm font-bold text-navy-900">Assign support groups</h4>
+                        <p class="text-xs text-slate-500">Each group has one accountable manager. Changing the owner transfers the group.</p></div>
+                        <span id="mm-unmapped-pill" class="text-xs font-semibold text-amber-800"></span>
+                    </div>
+                    <input type="search" id="mm-group-search" aria-label="Find support groups" placeholder="Find a support group" oninput="renderOwnershipTable()" class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm">
+                    <div id="mm-reverse-table" class="max-h-72 overflow-y-auto divide-y divide-slate-100 rounded-xl border border-slate-200 text-xs bg-white"></div>
+                    <details class="text-xs">
+                        <summary class="cursor-pointer font-semibold text-brand-700">Assign a group before uploading it</summary>
+                        <div class="mt-2 grid grid-cols-1 sm:grid-cols-3 gap-2">
+                            <input id="mm-new-group" aria-label="Custom support group" placeholder="Support group name" class="rounded-lg border border-slate-200 px-2.5 py-2">
+                            <select id="mm-new-group-owner" aria-label="Manager for custom support group" class="rounded-lg border border-slate-200 px-2.5 py-2"></select>
+                            <button type="button" onclick="addCustomGroup()" class="rounded-lg border border-slate-200 px-3 py-2 font-semibold">Assign group</button>
+                        </div>
+                    </details>
+                </section>
+                <section class="space-y-3">
+                    <h4 class="text-sm font-bold text-navy-900">Manager directory</h4>
+                    <p class="text-xs text-slate-500">Set the manager’s email and the optional contact to copy on urgent drafts.</p>
+                    <div id="full-manager-mapping-container" class="space-y-3"></div>
+                    <form id="manager-add-form" onsubmit="event.preventDefault(); addFullManagerRow();" class="grid grid-cols-1 sm:grid-cols-2 gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs">
+                        <input name="manager" aria-label="New manager name" placeholder="Manager name" required class="rounded-lg border border-slate-200 px-2.5 py-2">
+                        <input name="email" type="email" aria-label="New manager email" placeholder="Manager email" class="rounded-lg border border-slate-200 px-2.5 py-2">
+                        <input name="escalationManager" aria-label="New escalation contact" placeholder="Escalation contact (optional)" class="rounded-lg border border-slate-200 px-2.5 py-2">
+                        <input name="escalationEmail" type="email" aria-label="New escalation email" placeholder="Escalation email (optional)" class="rounded-lg border border-slate-200 px-2.5 py-2">
+                        <button class="justify-self-start rounded-lg bg-navy-900 px-3 py-2 font-semibold text-white">Add manager</button>
+                    </form>
+                </section>
+                <p id="mm-validation" role="alert" class="text-sm font-semibold text-rose-700"></p>
+            </div>
+            <div class="px-6 py-4 border-t border-slate-200 bg-slate-50 flex items-center justify-between gap-2">
+                <button type="button" onclick="saveManagerMapDrawer(true)" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-white border border-slate-200 hover:bg-slate-100 text-navy-900 transition">
+                    <i data-lucide="mail" class="w-3.5 h-3.5 text-brand-600"></i><span>Save &amp; Open Email Center</span>
+                </button>
+                <div class="flex items-center gap-2">
+                    <button type="button" onclick="closeManagerMapDrawer()" class="px-4 py-2 rounded-xl text-xs font-medium text-slate-600 hover:bg-slate-200">Cancel</button>
+                    <button type="button" onclick="saveManagerMapDrawer(false)" class="px-5 py-2 rounded-xl text-xs font-bold ui-accent-bg text-white shadow-sm transition">Save Mapping</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- Busy overlay for large files -->
     <div id="busy-overlay" class="fixed inset-0 z-[60] hidden bg-navy-900/40 backdrop-blur-[2px] flex items-center justify-center">
         <div class="bg-white rounded-2xl shadow-2xl px-6 py-5 flex items-center gap-3 min-w-[280px]">
@@ -1155,6 +1480,7 @@
         };
         const SERIES = [PALETTE.blue, PALETTE.orange, PALETTE.sky, PALETTE.yellow, PALETTE.magenta, PALETTE.green, PALETTE.purple, PALETTE.red];
         // ITIL / ServiceNow priority convention: P1 red → P4 blue
+        const PRIORITY_ORDER = ['Critical', 'High', 'Medium', 'Low'];
         const PRIORITY_COLORS = { Critical: '#9C2B23', High: '#E0562A', Medium: '#D9A400', Low: '#0C66E4' };
         const PRIORITY_LABELS = { Critical: 'P1 · Critical', High: 'P2 · High', Medium: 'P3 · Medium', Low: 'P4 · Low' };
         const STATUS_COLORS = { good: '#22A06B', warning: '#D9A400', critical: '#C9372C' };
@@ -1390,8 +1716,83 @@
                                             "#004B88"
                                 ],
                                 "ink": "#1A1A1A"
+                    },
+                    "petrol": {
+                                "name": "Petrol & Orange",
+                                "trio": [
+                                            "#0F5C6E",
+                                            "#EA580C",
+                                            "#0EA5E9"
+                                ],
+                                "series": [
+                                            "#0F5C6E",
+                                            "#EA580C",
+                                            "#0EA5E9",
+                                            "#CA8A04",
+                                            "#9333EA",
+                                            "#16A34A",
+                                            "#4F46E5",
+                                            "#DC2626"
+                                ],
+                                "age": [
+                                            "#7DD3FC",
+                                            "#38BDF8",
+                                            "#0284C7",
+                                            "#0F5C6E",
+                                            "#083344"
+                                ],
+                                "heat": [
+                                            "#F1F2F4",
+                                            "#CFFAFE",
+                                            "#A5F3FC",
+                                            "#67E8F9",
+                                            "#22D3EE",
+                                            "#0E7490",
+                                            "#083344"
+                                ],
+                                "ink": "#0B2E38"
                     }
         };
+        const UI_THEMES = {
+            navy_teal: { name: 'Midnight Navy & Teal', from: '#090E1A', via: '#0F172A', to: '#1E293B', tab: 'rgba(15,23,42,0.92)', accent: '#14B8A6', hover: '#0D9488', light: '#2DD4BF', bg: '#F7F8F9' },
+            petrol_orange: { name: 'Petrol & Orange', from: '#072A34', via: '#0B3B49', to: '#125264', tab: 'rgba(11,59,73,0.94)', accent: '#EA580C', hover: '#C2410C', light: '#FB923C', bg: '#F8FAFC' },
+            atlassian_cobalt: { name: 'Atlassian Cobalt', from: '#0E1F3D', via: '#172B4D', to: '#253858', tab: 'rgba(23,43,77,0.94)', accent: '#0C66E4', hover: '#0055CC', light: '#579DFF', bg: '#F7F8F9' },
+            indigo_sky: { name: 'Royal Indigo & Sky', from: '#16143D', via: '#1E1B4B', to: '#312E81', tab: 'rgba(30,27,75,0.94)', accent: '#0EA5E9', hover: '#0284C7', light: '#38BDF8', bg: '#F8FAFC' },
+            forest_emerald: { name: 'Forest Slate & Emerald', from: '#042F2E', via: '#064E3B', to: '#065F46', tab: 'rgba(6,78,59,0.94)', accent: '#10B981', hover: '#059669', light: '#34D399', bg: '#F7FAF9' },
+            charcoal_amber: { name: 'Charcoal & Amber', from: '#111113', via: '#18181B', to: '#27272A', tab: 'rgba(24,24,27,0.94)', accent: '#D97706', hover: '#B45309', light: '#FBBF24', bg: '#F8F8F9' }
+        };
+        function applyUiTheme(key, persist = true) {
+            const t = UI_THEMES[key] || UI_THEMES.navy_teal;
+            state.settings.uiTheme = UI_THEMES[key] ? key : 'navy_teal';
+            const r = document.documentElement.style;
+            r.setProperty('--ui-header-from', t.from);
+            r.setProperty('--ui-header-via', t.via);
+            r.setProperty('--ui-header-to', t.to);
+            r.setProperty('--ui-tabbar-bg', t.tab);
+            r.setProperty('--ui-accent', t.accent);
+            r.setProperty('--ui-accent-hover', t.hover);
+            r.setProperty('--ui-accent-light', t.light);
+            r.setProperty('--ui-bg', t.bg);
+            document.querySelectorAll('[data-ui-theme-opt]').forEach(b => {
+                const on = b.dataset.uiThemeOpt === state.settings.uiTheme;
+                b.classList.toggle('bg-brand-50', on);
+                b.querySelector('.ui-theme-check').classList.toggle('invisible', !on);
+            });
+            if (persist) { saveSettings(); showToast(`Color scheme: ${t.name}`, 'info'); }
+        }
+        function buildUiThemeMenu() {
+            const el = document.getElementById('ui-theme-menu-list');
+            if (!el) return;
+            el.innerHTML = Object.entries(UI_THEMES).map(([k, t]) => `
+                <button data-ui-theme-opt="${k}" onclick="applyUiTheme('${k}'); closeThemeMenu()" class="w-full px-3.5 py-2 text-left hover:bg-slate-50 flex items-center gap-3 transition">
+                    <span class="flex gap-0.5 shrink-0">
+                        <span class="w-4 h-5 rounded-sm" style="background:${t.via}"></span>
+                        <span class="w-4 h-5 rounded-sm" style="background:${t.accent}"></span>
+                    </span>
+                    <span class="flex-1 text-xs font-semibold text-navy-900">${t.name}</span>
+                    <span class="ui-theme-check invisible text-brand-600 font-bold text-sm">✓</span>
+                </button>`).join('');
+        }
         const ROLE = {};
         function applyChartTheme(key, rerender = true) {
             const t = CHART_THEMES[key] || CHART_THEMES.atlassian;
@@ -1544,6 +1945,8 @@
 
         const state = {
             datasetName: 'Sample Zoho SDM (12 months)',
+            isSample: true,
+            ownership: new Map(),
             rawRows: [],
             csvHeaders: [],
             columnMap: {},
@@ -1565,8 +1968,20 @@
                 creditPerPoint: 0,          // service credit % of monthly fee per point below SLA target (0 = off)
                 creditCap: 10,              // max service credit %
                 excludeStatuses: 'cancelled, duplicate, spam, test', // never counted in any metric
-                chartTheme: 'atlassian'     // chart palette (see CHART_THEMES)
+                chartTheme: 'atlassian',    // chart palette (see CHART_THEMES)
+                uiTheme: 'navy_teal',       // app header & accent color scheme
+                itsmSource: 'auto',         // 'auto' | 'zoho_sdp' | 'servicenow' | 'jira'
+                autoEmailOnUpload: false,   // automatically open breach/aging alert emails after CSV upload
+                managerMap: []
             },
+            selectedGroups: [],
+            topBreachLimit: 5,
+            expandedBreachTeams: {},
+            starGranularity: 'month',
+            starSelectedPeriod: null,
+            drawerManagerDraft: [],
+            emailBatch: new Set(),
+            emailCcChoices: new Map(),
             period: null,
             prevTickets: [],
             resolvedDateFormat: 'DMY',
@@ -1604,6 +2019,13 @@
                     const bh = Object.assign({}, state.settings.businessHours, saved.settings.businessHours || {});
                     const rt = Object.assign({}, state.settings.responseTargets, saved.settings.responseTargets || {});
                     Object.assign(state.settings, saved.settings, { businessHours: bh, responseTargets: rt });
+                    const demo = new Map([
+                        ['suresh.nair@company.com', 'vikram.deshmukh@company.com'],
+                        ['meenakshi.iyer@company.com', 'vikram.deshmukh@company.com'],
+                        ['rajesh.kulkarni@company.com', 'anand.rao@company.com']
+                    ]);
+                    state.settings.managerMap = normalizeManagerMapList(state.settings.managerMap)
+                        .filter(m => demo.get(m.email.toLowerCase()) !== m.escalationEmail.toLowerCase());
                 }
             } catch (e) { /* storage unavailable: keep defaults */ }
         }
@@ -1622,8 +2044,9 @@
             { key: 'technician', label: 'Technician / Agent', aliases: ['technician', 'ticket owner', 'assignee', 'agent', 'assigned to'] },
             { key: 'requester', label: 'Requester', aliases: ['requester', 'contact name', 'user', 'reported by'] },
             { key: 'system', label: 'Affected System / Asset', aliases: ['affected system', 'asset', 'system', 'ci', 'configuration item'] },
-            { key: 'createdTime', label: 'Created Time', aliases: ['created time', 'created date', 'open date', 'created on'] },
-            { key: 'firstResponseTime', label: 'First Response Time', aliases: ['first response time', 'response time', 'responded time'] },
+            { key: 'createdTime', label: 'Created Time', aliases: ['created time', 'created date', 'open date', 'created on', 'opened', 'created'] },
+            { key: 'pickupTime', label: 'Ticket Pickup / Assigned Time', aliases: ['pickup time', 'picked up time', 'assigned time', 'acknowledged time', 'work start', 'in progress time'] },
+            { key: 'firstResponseTime', label: 'First Response Time', aliases: ['first response time', 'response time', 'responded time', 'first response', 'time to first response'] },
             { key: 'resolvedTime', label: 'Resolved / Closed Time', aliases: ['resolved time', 'completed time', 'closed time', 'resolution date'] },
             { key: 'dueTime', label: 'Due By Time', aliases: ['dueby time', 'due by time', 'due date', 'sla due'] },
             { key: 'slaStatus', label: 'SLA Status / Violated', aliases: ['sla status', 'sla violated', 'is overdue', 'sla breached'] },
@@ -1715,7 +2138,10 @@
         }
 
         function downloadTextFile(filename, content, mime = 'text/plain;charset=utf-8;') {
-            const blob = new Blob([content], { type: mime });
+            downloadBlob(filename, new Blob([content], { type: mime }));
+        }
+
+        function downloadBlob(filename, blob) {
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;
@@ -1981,6 +2407,8 @@
                         showToast('Uploaded CSV is empty.', 'error');
                         return;
                     }
+                    closeEmailDrawer();
+                    state.isSample = false;
                     state.datasetName = file.name.replace(/\.csv$/i, '');
                     state.rawRows = res.data;
                     state.csvHeaders = res.meta.fields || Object.keys(res.data[0]);
@@ -1997,13 +2425,18 @@
                     }
                     hideBusy();
                     const bad = (res.errors || []).length;
-                    showToast(`Loaded ${state.rawRows.length.toLocaleString()} tickets from "${file.name}" — showing ${state.period.label}${bad ? ` (${bad} malformed rows skipped)` : ''}`, 'success');
+                    showToast(`Loaded ${state.rawRows.length.toLocaleString()} tickets from "${file.name}" — showing ${state.period.label}${bad ? ` (${bad} CSV parse warnings)` : ''}`, 'success');
+                    if (state.settings.autoEmailOnUpload) {
+                        triggerAutoQueueEmails();
+                    }
                 },
                 error: err => { hideBusy(); showToast(`CSV Error: ${err.message}`, 'error'); }
             });
         }
 
         function loadSampleData() {
+            closeEmailDrawer();
+            state.isSample = true;
             state.datasetName = 'Sample Zoho SDM (12 months)';
             state.rawRows = generateSampleData();
             state.csvHeaders = Object.keys(state.rawRows[0]);
@@ -2016,16 +2449,162 @@
             showToast('Loaded 1,800-ticket, 12-month sample dataset', 'info');
         }
 
+        const ITSM_PRESETS = {
+            auto: { name: 'Auto-Detect', desc: 'Automatically matches Zoho SDP, ServiceNow & Jira headers', aliases: {} },
+            zoho_sdp: {
+                name: 'Zoho SDP',
+                desc: 'ManageEngine ServiceDesk Plus / Zoho Desk',
+                aliases: {
+                    id: ['request id', 'ticket id', 'ticket #', 'id'],
+                    subject: ['subject', 'title'],
+                    status: ['request status', 'status', 'ticket status'],
+                    priority: ['priority', 'urgency'],
+                    reqType: ['request type', 'ticket type', 'type'],
+                    category: ['category', 'subcategory', 'item'],
+                    group: ['group', 'support group', 'department'],
+                    technician: ['technician', 'ticket owner', 'assigned to'],
+                    requester: ['requester', 'contact name', 'created by'],
+                    system: ['asset', 'affected system', 'ci'],
+                    createdTime: ['created time', 'created date'],
+                    pickupTime: ['assigned time', 'pickup time', 'acknowledged time'],
+                    firstResponseTime: ['responded time', 'first response time', 'response time'],
+                    resolvedTime: ['completed time', 'resolved time', 'closed time'],
+                    dueTime: ['dueby time', 'due by time', 'sla due'],
+                    slaStatus: ['overdue status', 'sla violated', 'sla status', 'is overdue'],
+                    reopenCount: ['reopen count', 'reopened'],
+                    fcr: ['fcr', 'first contact resolution', 'first call resolution']
+                }
+            },
+            servicenow: {
+                name: 'ServiceNow',
+                desc: 'ITSM Incident & Request tables (sys_id / Number)',
+                aliases: {
+                    id: ['number', 'task', 'ticket id'],
+                    subject: ['short description', 'short_description', 'subject'],
+                    status: ['state', 'incident state', 'status'],
+                    priority: ['priority', 'impact'],
+                    reqType: ['task type', 'sys_class_name', 'type'],
+                    category: ['category', 'subcategory'],
+                    group: ['assignment group', 'assignment_group', 'support group'],
+                    technician: ['assigned to', 'assigned_to', 'technician'],
+                    requester: ['caller', 'caller_id', 'opened by', 'requested for'],
+                    system: ['configuration item', 'cmdb_ci', 'cmdb ci', 'business service', 'asset'],
+                    createdTime: ['opened', 'opened_at', 'created', 'sys_created_on'],
+                    pickupTime: ['work start', 'work_start', 'assigned time', 'acknowledged'],
+                    firstResponseTime: ['first response', 'response time', 'responded'],
+                    resolvedTime: ['resolved', 'resolved_at', 'closed', 'closed_at'],
+                    dueTime: ['sla due', 'sla_due', 'due date', 'due_date'],
+                    slaStatus: ['made sla', 'made_sla', 'sla breached', 'sla status'],
+                    reopenCount: ['reopen count', 'reopen_count', 'reopens'],
+                    fcr: ['fcr', 'first contact resolution']
+                }
+            },
+            jira: {
+                name: 'Jira Service Mgmt',
+                desc: 'Jira Service Management / JSM CSV exports',
+                aliases: {
+                    id: ['issue key', 'key', 'issue id'],
+                    subject: ['summary', 'subject'],
+                    status: ['status'],
+                    priority: ['priority'],
+                    reqType: ['issue type', 'request type', 'type'],
+                    category: ['component/s', 'components', 'category', 'labels'],
+                    group: ['assigned group', 'support group', 'team', 'custom field (support group)', 'organizations'],
+                    technician: ['assignee', 'technician'],
+                    requester: ['reporter', 'creator', 'requester'],
+                    system: ['affected services', 'custom field (affected services)', 'asset', 'system'],
+                    createdTime: ['created', 'created date'],
+                    pickupTime: ['in progress', 'assigned time', 'pickup time'],
+                    firstResponseTime: ['time to first response', 'first response', 'first response time'],
+                    resolvedTime: ['resolved', 'resolution date', 'updated'],
+                    dueTime: ['due date', 'dueby time', 'sla due'],
+                    slaStatus: ['sla breached', 'breached', 'sla status'],
+                    reopenCount: ['reopen count', 'reopens'],
+                    fcr: ['fcr', 'first contact resolution']
+                }
+            }
+        };
+
+        function buildItsmMenus() {
+            const cur = state.settings.itsmSource || 'auto';
+            const badge = document.getElementById('itsm-source-badge');
+            if (badge) badge.textContent = `Source: ${(ITSM_PRESETS[cur] || ITSM_PRESETS.auto).name}`;
+            const menuList = document.getElementById('itsm-menu-list');
+            if (menuList) {
+                menuList.innerHTML = Object.entries(ITSM_PRESETS).map(([k, p]) => {
+                    const on = cur === k;
+                    return `<label class="flex items-start gap-2.5 px-2.5 py-2 rounded-xl hover:bg-slate-50 cursor-pointer transition ${on ? 'bg-brand-50/70' : ''}">
+                        <input type="checkbox" ${on ? 'checked' : ''} onchange="setItsmSource('${k}')" class="mt-0.5 rounded border-slate-300 text-brand-600 focus:ring-brand-500">
+                        <div class="min-w-0">
+                            <div class="text-xs font-bold text-navy-900">${escapeHtml(p.name)}</div>
+                            <div class="text-[10.5px] text-slate-500 leading-tight">${escapeHtml(p.desc)}</div>
+                        </div>
+                    </label>`;
+                }).join('');
+            }
+            const drawerBox = document.getElementById('drawer-itsm-checks');
+            if (drawerBox) {
+                drawerBox.innerHTML = Object.entries(ITSM_PRESETS).map(([k, p]) => {
+                    const on = cur === k;
+                    return `<label class="flex items-center gap-2 px-2.5 py-2 rounded-xl border text-xs font-semibold cursor-pointer transition ${on ? 'bg-brand-50 border-brand-500 text-brand-700' : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'}">
+                        <input type="checkbox" ${on ? 'checked' : ''} onchange="setItsmSource('${k}', true)" class="rounded border-slate-300 text-brand-600">
+                        <span class="truncate">${escapeHtml(p.name)}</span>
+                    </label>`;
+                }).join('');
+            }
+        }
+
+        function setItsmSource(srcKey, inDrawer = false) {
+            state.settings.itsmSource = ITSM_PRESETS[srcKey] ? srcKey : 'auto';
+            saveSettings();
+            buildItsmMenus();
+            closeItsmMenu();
+            if (state.csvHeaders.length) {
+                autoDetectColumns();
+                if (inDrawer) {
+                    FIELD_DEFINITIONS.forEach(f => {
+                        const s = document.getElementById(`map-sel-${f.key}`);
+                        if (s) s.value = state.columnMap[f.key] || '';
+                    });
+                    showToast(`Applied ${ITSM_PRESETS[state.settings.itsmSource].name} field mapping preset`, 'info');
+                } else {
+                    detectDateFormat();
+                    normalizeData();
+                    populateFilters();
+                    applyFilters();
+                    showToast(`Switched import source to ${ITSM_PRESETS[state.settings.itsmSource].name} & re-mapped fields`, 'success');
+                }
+            } else {
+                showToast(`Import source set to ${ITSM_PRESETS[state.settings.itsmSource].name}`, 'info');
+            }
+        }
+
+        function toggleItsmMenu(e) {
+            e.stopPropagation();
+            closeExportMenu();
+            closeThemeMenu();
+            closeGroupMenu();
+            buildItsmMenus();
+            document.getElementById('itsm-menu').classList.toggle('hidden');
+        }
+        function closeItsmMenu() {
+            const m = document.getElementById('itsm-menu');
+            if (m) m.classList.add('hidden');
+        }
+
         function autoDetectColumns() {
             const lowerHeaders = state.csvHeaders.map(h => ({ orig: h, lower: h.toLowerCase().trim() }));
+            const preset = ITSM_PRESETS[state.settings.itsmSource || 'auto'];
             FIELD_DEFINITIONS.forEach(def => {
+                const prioAliases = (preset && preset.aliases && preset.aliases[def.key]) ? preset.aliases[def.key] : [];
+                const combined = [...new Set([...prioAliases, ...def.aliases])];
                 let matched = '';
-                for (const a of def.aliases) {
+                for (const a of combined) {
                     const f = lowerHeaders.find(h => h.lower === a);
                     if (f) { matched = f.orig; break; }
                 }
                 if (!matched) {
-                    for (const a of def.aliases) {
+                    for (const a of combined) {
                         const f = lowerHeaders.find(h => h.lower.includes(a));
                         if (f) { matched = f.orig; break; }
                     }
@@ -2111,6 +2690,8 @@
             const truthy = ['yes', 'true', '1', 'violated', 'breached', 'overdue', 'y'];
             const falsy = ['no', 'false', '0', 'met', 'within sla', 'n', 'not violated'];
 
+            const groupLabels = new Map();
+            state.snapshotAt = now;
             const exclList = (S.excludeStatuses || '').toLowerCase().split(',').map(x => x.trim()).filter(Boolean);
             state.normalizedTickets = state.rawRows.map((row, idx) => {
                 const get = k => (m[k] && row[m[k]] !== undefined && row[m[k]] !== null && row[m[k]] !== '') ? String(row[m[k]]).trim() : '';
@@ -2120,18 +2701,24 @@
                 const priority = normalizePriority(get('priority'));
                 const reqType = get('reqType') || 'Incident';
                 const category = get('category') || 'Uncategorized';
-                const group = get('group') || 'General IT';
+                const groupLabel = get('group').replace(/\s+/g, ' ');
+                const groupKey = ownershipKey(groupLabel);
+                if (groupKey && !groupLabels.has(groupKey)) groupLabels.set(groupKey, groupLabel);
+                const group = groupLabels.get(groupKey) || 'Missing support group';
                 const technician = get('technician') || 'Unassigned';
                 const requester = get('requester') || 'Unknown';
                 const system = get('system') || 'General Asset';
 
                 const createdDate = parseDateSafe(get('createdTime'));
+                const pickupDate = parseDateSafe(get('pickupTime'));
                 const firstRespDate = parseDateSafe(get('firstResponseTime'));
                 const resolvedDate = parseDateSafe(get('resolvedTime'));
                 const dueDate = parseDateSafe(get('dueTime'));
 
                 const stLower = status.toLowerCase();
-                const isClosed = stLower.includes('close') || stLower.includes('resolv') || stLower.includes('complet') || stLower.includes('cancel') || Boolean(resolvedDate);
+                const activeStatus = /\b(open|reopened|unresolved|in progress|pending|waiting|on hold|assigned|new)\b/.test(stLower);
+                const terminalStatus = /\b(closed|resolved|completed|cancelled|canceled|done)\b/.test(stLower);
+                const isClosed = !activeStatus && (terminalStatus || Boolean(resolvedDate));
                 const isOnHold = !isClosed && (stLower.includes('hold') || stLower.includes('wait') || stLower.includes('pending'));
 
                 const responseHours = (createdDate && firstRespDate && firstRespDate >= createdDate)
@@ -2153,8 +2740,16 @@
                 const priorityTarget = state.slaTargets[pKey] || 24;
                 const clockEnd = isClosed ? resolvedDate : now;
                 const rawSla = get('slaStatus').toLowerCase();
-                const csvVerdict = (S.slaSource === 'auto' && rawSla)
-                    ? (truthy.includes(rawSla) ? true : falsy.includes(rawSla) ? false : null) : null;
+                const isMadeSlaCol = (m.slaStatus || '').toLowerCase().includes('made');
+                let csvVerdict = null;
+                if (S.slaSource === 'auto' && rawSla) {
+                    if (isMadeSlaCol) {
+                        // ServiceNow 'Made SLA': true/yes means Met (not breached), false/no means Breached
+                        csvVerdict = truthy.includes(rawSla) ? false : falsy.includes(rawSla) ? true : null;
+                    } else {
+                        csvVerdict = truthy.includes(rawSla) ? true : falsy.includes(rawSla) ? false : null;
+                    }
+                }
 
                 let slaSource = 'targets', targetHrs = priorityTarget, consumedPct = null, hoursLeft = null, calcBreach = null, dueEffective = null;
                 if (S.slaSource === 'auto' && dueDate && createdDate && dueDate > createdDate) {
@@ -2162,12 +2757,12 @@
                     slaSource = 'dueby';
                     targetHrs = (dueDate - createdDate) / 3600000;
                     dueEffective = dueDate;
-                    if (clockEnd) {
+                    if (clockEnd && clockEnd >= createdDate) {
                         consumedPct = ((clockEnd - createdDate) / (dueDate - createdDate)) * 100;
                         calcBreach = clockEnd > dueDate;
                     }
                     if (!isClosed) hoursLeft = (dueDate - now) / 3600000;
-                } else if (createdDate && clockEnd) {
+                } else if (createdDate && clockEnd && clockEnd >= createdDate) {
                     const el = slaElapsedHours(createdDate, clockEnd, holdHours);
                     consumedPct = (el / priorityTarget) * 100;
                     calcBreach = el > priorityTarget;
@@ -2187,9 +2782,10 @@
                 else if (consumedPct !== null && consumedPct >= S.atRiskPct) slaState = 'At Risk';
                 else slaState = 'On Track';
 
-                // Strict method: an open ticket still inside its SLA has no outcome yet
-                const slaEvaluable = isClosed || isBreached;
-                const slaCounted = S.slaMethod === 'all' ? true : slaEvaluable;
+                const hasSlaEvidence = csvVerdict !== null || calcBreach !== null;
+                if (!hasSlaEvidence) slaState = 'Unknown';
+                const slaEvaluable = hasSlaEvidence && (isClosed || isBreached);
+                const slaCounted = hasSlaEvidence && (S.slaMethod === 'all' || slaEvaluable);
                 const overrunPct = isBreached && consumedPct !== null ? Math.max(0, consumedPct - 100) : null;
 
                 // ---------------- FIRST RESPONSE SLA ----------------
@@ -2197,16 +2793,16 @@
                 let respElapsed = null;
                 if (createdDate && firstRespDate && firstRespDate >= createdDate) respElapsed = slaElapsedHours(createdDate, firstRespDate, 0);
                 else if (createdDate && !isClosed) respElapsed = slaElapsedHours(createdDate, now, 0);
-                const responded = Boolean(firstRespDate);
+                const responded = responseHours !== null;
                 const responseBreached = respElapsed !== null && respElapsed > respTarget;
                 const responseEvaluable = respElapsed !== null && (responded || responseBreached);
                 const awaitingResponse = !isClosed && !responded;
 
                 const excluded = exclList.length > 0 && exclList.some(x => stLower.includes(x));
                 return {
-                    id, subject, status, priority, reqType, category, group, technician, requester, system,
+                    id, subject, status, priority, reqType, category, group, groupKey, technician, requester, system,
                     cMs: createdDate ? createdDate.getTime() : null, rMs: resolvedDate ? resolvedDate.getTime() : null, excluded,
-                    createdDate, firstRespDate, resolvedDate, dueDate, dueEffective,
+                    createdDate, pickupDate, firstRespDate, resolvedDate, dueDate, dueEffective,
                     isClosed, isOnHold, isBreached, responseHours, resolutionHours, agingDays,
                     reopenCount, isFcr, activeHours, waitUserHours, waitVendorHours, holdHours,
                     slaSource, targetHrs, consumedPct, hoursLeft, slaState, slaEvaluable, slaCounted, overrunPct,
@@ -2214,6 +2810,12 @@
                     raw: row
                 };
             });
+            let missingLabel = 'Missing support group';
+            while (groupLabels.has(ownershipKey(missingLabel))) missingLabel += ' (blank)';
+            for (const ticket of state.normalizedTickets) {
+                if (!ticket.groupKey) ticket.group = missingLabel;
+            }
+            state.groupKeysByLabel = new Map(state.normalizedTickets.map(ticket => [ticket.group, ticket.groupKey]));
             updateSlaMethodLabel();
         }
 
@@ -2256,9 +2858,10 @@
                 'Breached': 'bg-rose-50 text-rose-700 border-rose-200',
                 'Overdue': 'bg-rose-600 text-white border-rose-600',
                 'At Risk': 'bg-amber-100 text-amber-800 border-amber-300',
-                'On Track': 'bg-sky-50 text-sky-700 border-sky-200'
+                'On Track': 'bg-sky-50 text-sky-700 border-sky-200',
+                'Unknown': 'bg-slate-100 text-slate-700 border-slate-300'
             };
-            return `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold border whitespace-nowrap ${cls[st] || cls['On Track']}">${escapeHtml(st)}</span>`;
+            return `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold border whitespace-nowrap ${cls[st] || cls.Unknown}">${escapeHtml(st)}</span>`;
         }
         function csvSafe(v) {
             if (typeof v !== 'string') return v;
@@ -2268,12 +2871,162 @@
         // =====================================================================
         // 5. GLOBAL FILTERS, TABS & AUTO-FINDINGS ENGINE
         // =====================================================================
+        function ownershipKey(value) {
+            return String(value ?? '').normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
+        }
+
+        function makeOwnershipIndex(managers) {
+            const names = new Map();
+            const claims = new Map();
+            for (const manager of managers) {
+                const name = ownershipKey(manager.manager);
+                names.set(name, (names.get(name) || 0) + 1);
+                for (const group of manager.queues) {
+                    const key = ownershipKey(group);
+                    if (!claims.has(key)) claims.set(key, []);
+                    claims.get(key).push(manager);
+                }
+            }
+            return new Map([...claims].map(([key, owners]) => [
+                key, { owners, owner: owners.length === 1 && names.get(ownershipKey(owners[0].manager)) === 1 ? owners[0] : null }
+            ]));
+        }
+
+        function getAllGroups() {
+            return [...new Set(state.normalizedTickets.filter(t => !t.excluded).map(t => t.group))]
+                .sort((a, b) => a.localeCompare(b));
+        }
+
+        function getManagerForGroup(group) {
+            const claim = state.ownership.get(state.groupKeysByLabel.get(group));
+            return claim?.owner?.manager || (claim ? 'Ownership conflict' : 'Unassigned');
+        }
+
+        function populateManagerFilter() {
+            const sel = document.getElementById('filter-manager');
+            const current = sel.value;
+            const counts = new Map();
+            const keys = new Set(state.normalizedTickets.filter(t => !t.excluded).map(t => t.groupKey));
+            let gaps = 0;
+            for (const key of keys) {
+                const name = state.ownership.get(key)?.owner?.manager;
+                if (name) counts.set(name, (counts.get(name) || 0) + 1);
+                else gaps++;
+            }
+            sel.replaceChildren(new Option('All managers', 'ALL'));
+            for (const [name, count] of [...counts].sort(([a], [b]) => a.localeCompare(b))) {
+                sel.add(new Option(name + ' (' + count + ')', name));
+            }
+            if (gaps) sel.add(new Option('Ownership gaps (' + gaps + ')', '__UNMAPPED__'));
+            sel.value = [...sel.options].some(o => o.value === current) ? current : 'ALL';
+        }
+
+        function onManagerFilterChange() {
+            // Reset explicit group checkboxes so the manager's full queue set is shown cleanly
+            state.selectedGroups = [];
+            renderGroupMultiSelect();
+            updateGroupMultiSelectLabel();
+            applyFilters();
+        }
+
+        function toggleGroupMenu(e) {
+            e.stopPropagation();
+            closeExportMenu();
+            closeThemeMenu();
+            const menu = document.getElementById('group-multiselect-menu');
+            const opening = menu.classList.contains('hidden');
+            menu.classList.toggle('hidden');
+            if (opening) {
+                renderGroupMultiSelect();
+                const inp = document.getElementById('group-multiselect-search');
+                if (inp) { inp.value = ''; inp.focus(); }
+            }
+        }
+        function closeGroupMenu() {
+            const m = document.getElementById('group-multiselect-menu');
+            if (m) m.classList.add('hidden');
+        }
+
+        function getAvailableGroupsForCurrentManager() {
+            const mgr = document.getElementById('filter-manager') ? document.getElementById('filter-manager').value : 'ALL';
+            const all = getAllGroups();
+            if (mgr === 'ALL') return all;
+            return all.filter(group => {
+                const owner = state.ownership.get(state.groupKeysByLabel.get(group))?.owner;
+                return mgr === '__UNMAPPED__' ? !owner : owner?.manager === mgr;
+            });
+        }
+
+        function renderGroupMultiSelect() {
+            const container = document.getElementById('group-multiselect-list');
+            if (!container) return;
+            const q = (document.getElementById('group-multiselect-search')?.value || '').toLowerCase().trim();
+            const groups = getAvailableGroupsForCurrentManager().filter(g => !q || g.toLowerCase().includes(q));
+            if (!groups.length) {
+                container.innerHTML = '<div class="py-3 text-center text-slate-400">No matching queues</div>';
+                return;
+            }
+            container.innerHTML = groups.map(g => {
+                const checked = state.selectedGroups.includes(g);
+                const mgr = getManagerForGroup(g);
+                return `
+                    <div class="flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg hover:bg-slate-50 group">
+                        <label class="flex items-center gap-2 cursor-pointer flex-1 min-w-0">
+                            <input type="checkbox" ${checked ? 'checked' : ''} data-grp="${escapeHtml(g)}" onchange="toggleGroupSelection(this.dataset.grp)" class="rounded border-slate-300 text-brand-600 focus:ring-brand-500">
+                            <span class="truncate font-medium text-navy-900">${escapeHtml(g)}</span>
+                        </label>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                            ${mgr !== 'Unassigned' ? `<span class="text-[10px] text-slate-400 hidden sm:inline truncate max-w-[72px]" title="Manager: ${escapeHtml(mgr)}">${escapeHtml(mgr.split(' ')[0])}</span>` : ''}
+                            <button type="button" data-grp="${escapeHtml(g)}" onclick="selectOnlyGroup(this.dataset.grp)" class="opacity-0 group-hover:opacity-100 text-[10px] font-bold text-brand-600 hover:underline px-1">Only</button>
+                        </div>
+                    </div>`;
+            }).join('');
+        }
+
+        function toggleGroupSelection(grp) {
+            const idx = state.selectedGroups.indexOf(grp);
+            if (idx >= 0) state.selectedGroups.splice(idx, 1);
+            else state.selectedGroups.push(grp);
+            updateGroupMultiSelectLabel();
+            applyFilters();
+        }
+        function selectOnlyGroup(grp) {
+            state.selectedGroups = [grp];
+            renderGroupMultiSelect();
+            updateGroupMultiSelectLabel();
+            applyFilters();
+        }
+        function selectAllGroups(selectAll) {
+            state.selectedGroups = selectAll ? [...getAvailableGroupsForCurrentManager()] : [];
+            renderGroupMultiSelect();
+            updateGroupMultiSelectLabel();
+            applyFilters();
+        }
+        function updateGroupMultiSelectLabel() {
+            const lbl = document.getElementById('group-multiselect-label');
+            if (!lbl) return;
+            const mgr = document.getElementById('filter-manager') ? document.getElementById('filter-manager').value : 'ALL';
+            const avail = getAvailableGroupsForCurrentManager();
+            if (!state.selectedGroups.length || (avail.length && state.selectedGroups.length === avail.length && mgr === 'ALL')) {
+                lbl.textContent = mgr === 'ALL' ? 'All Support Groups' : `All (${avail.length} queues)`;
+            } else if (state.selectedGroups.length === 1) {
+                lbl.textContent = state.selectedGroups[0];
+            } else {
+                lbl.textContent = `${state.selectedGroups.length} Groups Selected`;
+            }
+        }
+
         function populateFilters() {
             const t = state.normalizedTickets;
-            const groups = [...new Set(t.map(x => x.group))].sort();
+            const groups = getAllGroups();
             const reqTypes = [...new Set(t.map(x => x.reqType))].sort();
 
-            fillSelect('filter-group', groups, 'All Support Groups');
+            state.ownership = makeOwnershipIndex(state.settings.managerMap);
+            populateManagerFilter();
+            const available = new Set(getAvailableGroupsForCurrentManager());
+            state.selectedGroups = state.selectedGroups.filter(g => available.has(g));
+            renderGroupMultiSelect();
+            updateGroupMultiSelectLabel();
             fillSelect('filter-priority', ['Critical', 'High', 'Medium', 'Low'], 'All Priorities');
             fillSelect('filter-reqtype', reqTypes, 'All Types');
             fillSelect('member-scope-select', groups, 'All Technicians (All Teams)');
@@ -2290,7 +3043,11 @@
         function resetFilters(runApply = true) {
             document.getElementById('filter-daterange').value = 'LM';
             document.getElementById('custom-range').classList.add('hidden');
-            document.getElementById('filter-group').value = 'ALL';
+            const mgrSel = document.getElementById('filter-manager');
+            if (mgrSel) mgrSel.value = 'ALL';
+            state.selectedGroups = [];
+            renderGroupMultiSelect();
+            updateGroupMultiSelectLabel();
             document.getElementById('filter-priority').value = 'ALL';
             document.getElementById('filter-reqtype').value = 'ALL';
             document.getElementById('filter-status').value = 'ALL';
@@ -2466,8 +3223,11 @@
         // Dimension filters (everything except the date window). Values are read from the DOM
         // once per filter change (refreshDims) — never per ticket — so 50k+ rows stay fast.
         function refreshDims() {
+            const mgr = document.getElementById('filter-manager') ? document.getElementById('filter-manager').value : 'ALL';
+            const selGroups = state.selectedGroups && state.selectedGroups.length ? new Set(state.selectedGroups) : null;
             state.dims = {
-                grp: document.getElementById('filter-group').value,
+                mgr,
+                selGroups,
                 prio: document.getElementById('filter-priority').value,
                 rtype: document.getElementById('filter-reqtype').value,
                 st: document.getElementById('filter-status').value
@@ -2475,9 +3235,11 @@
             state.dimTickets = state.normalizedTickets.filter(passesDimFilters);
         }
         function passesDimFilters(t) {
-            const { grp, prio, rtype, st } = state.dims || { grp: 'ALL', prio: 'ALL', rtype: 'ALL', st: 'ALL' };
+            const { mgr, selGroups, prio, rtype, st } = state.dims || { mgr: 'ALL', selGroups: null, prio: 'ALL', rtype: 'ALL', st: 'ALL' };
             if (t.excluded) return false;
-            if (grp !== 'ALL' && t.group !== grp) return false;
+            const owner = state.ownership.get(t.groupKey)?.owner;
+            if (mgr === '__UNMAPPED__' ? owner : mgr !== 'ALL' && owner?.manager !== mgr) return false;
+            if (selGroups && !selGroups.has(t.group)) return false;
             if (prio !== 'ALL' && t.priority !== prio) return false;
             if (rtype !== 'ALL' && t.reqType !== rtype) return false;
             if (st === 'OPEN' && t.isClosed) return false;
@@ -2522,20 +3284,21 @@
             const mttrs = resolved.filter(t => t.resolutionHours !== null).map(t => t.resolutionHours);
             const backlog = backlogAt(end);
             const agedCutMs = end.getTime() - state.settings.agedDays * DAY;
-            const sla = slaStats(list), resp = respStats(list);
-            const p1 = slaStats(list.filter(t => t.priority === 'Critical'));
-            const p2 = slaStats(list.filter(t => t.priority === 'High'));
+            const outcomes = state.basis === 'resolved' ? resolved : list;
+            const sla = slaStats(outcomes), resp = respStats(outcomes);
+            const p1 = slaStats(outcomes.filter(t => t.priority === 'Critical'));
+            const p2 = slaStats(outcomes.filter(t => t.priority === 'High'));
             return {
                 n: list.length,
                 slaPct: sla.evaluable ? sla.pct : null, slaEval: sla.evaluable, breaches: sla.breached,
                 p1Sla: p1.evaluable ? p1.pct : null, p1Eval: p1.evaluable,
                 p2Sla: p2.evaluable ? p2.pct : null, p2Eval: p2.evaluable,
-                respPct: resp.evaluable ? resp.pct : null,
+                respPct: resp.evaluable ? resp.pct : null, respEval: resp.evaluable,
                 logged: logged.length, resolved: resolved.length,
-                backlog: backlog.length, aged: backlog.filter(t => t.cMs <= agedCutMs).length,
+                backlog: backlog.length, aged: backlog.filter(t => t.cMs < agedCutMs).length,
                 p50: mttrs.length ? percentile(mttrs, 50) : null, p90: mttrs.length ? percentile(mttrs, 90) : null,
                 fcrPct: resolved.length ? (resolved.filter(t => t.isFcr).length / resolved.length) * 100 : null,
-                reopenPct: list.length ? (list.filter(t => t.reopenCount > 0).length / list.length) * 100 : null
+                reopenPct: outcomes.length ? (outcomes.filter(t => t.reopenCount > 0).length / outcomes.length) * 100 : null
             };
         }
         function shiftedWindow(i) {
@@ -2704,7 +3467,7 @@
             document.querySelectorAll('.tab-btn').forEach(btn => {
                 const active = btn.dataset.tab === tabId;
                 btn.className = active
-                    ? 'tab-btn flex items-center gap-2 px-4 py-3 text-xs sm:text-sm font-bold border-b-2 border-brand-400 text-white whitespace-nowrap transition'
+                    ? 'tab-btn flex items-center gap-2 px-4 py-3 text-xs sm:text-sm font-bold border-b-2 ui-tab-active text-white whitespace-nowrap transition'
                     : 'tab-btn flex items-center gap-2 px-4 py-3 text-xs sm:text-sm font-medium border-b-2 border-transparent text-slate-300 hover:text-white whitespace-nowrap transition';
             });
 
@@ -2719,6 +3482,7 @@
             else if (state.activeTab === 'functional') renderFunctionalTab();
             else if (state.activeTab === 'members') renderMembersTab();
             else if (state.activeTab === 'explorer') renderExplorerTab();
+            else if (state.activeTab === 'stars') renderStarsTab();
             lucide.createIcons();
         }
 
@@ -2970,7 +3734,7 @@
             const odCritHigh = overdue.filter(x => x.priority === 'Critical' || x.priority === 'High').length;
             const oldestOd = [...overdue].sort((a, b) => (a.hoursLeft ?? 0) - (b.hoursLeft ?? 0))[0];
             const awaitingBreached = openAll.filter(x => x.awaitingResponse && x.responseBreached).length;
-            const grpRisk = {};
+            const grpRisk = Object.create(null);
             openAll.filter(x => x.slaState === 'Overdue' || x.slaState === 'At Risk').forEach(x => {
                 grpRisk[x.group] = grpRisk[x.group] || { od: 0, ar: 0 };
                 if (x.slaState === 'Overdue') grpRisk[x.group].od++; else grpRisk[x.group].ar++;
@@ -3091,6 +3855,86 @@
         // =====================================================================
         // 7. TAB 1: LEADERSHIP & SLA
         // =====================================================================
+        function renderDeliveryDesk() {
+            const groups = new Map();
+            const open = [];
+            let unroutable = 0;
+            for (const ticket of state.normalizedTickets) {
+                if (ticket.excluded) continue;
+                const owner = state.ownership.get(ticket.groupKey)?.owner;
+                groups.set(ticket.groupKey, owner);
+                if (!ticket.isClosed) {
+                    open.push(ticket);
+                    if (!owner || !isEmail(owner.email)) unroutable++;
+                }
+            }
+            const counts = queueAlertCounts(open);
+            const assigned = [...groups.values()].filter(Boolean).length;
+            const ready = [...groups.values()].filter(owner => owner && isEmail(owner.email)).length;
+            const blocks = [
+                ['Open queue', counts.overdue + ' overdue', counts.risk + ' at risk · ' + counts.aged + ' aged', 'Review open queue', 'openSnapshotWatch()'],
+                ['Group ownership', assigned + ' / ' + groups.size + ' assigned', groups.size - ready + ' groups need routing details', 'Manage ownership', 'openManagerMapDrawer()'],
+                ['Escalation readiness', unroutable + ' open without a route', counts.late + ' late first responses · ' + counts.critical + ' P1 open', 'Review drafts', state.isSample ? '' : 'openEmailDrawer()']
+            ];
+            document.getElementById('lead-delivery-desk').innerHTML = `
+                <div class="flex flex-wrap justify-between gap-3 mb-4">
+                    <div><h2 class="font-display font-extrabold text-xl text-navy-900">Service delivery workspace</h2>
+                    <p class="text-xs text-slate-600 mt-1">${state.isSample ? 'Sample data' : 'Loaded CSV'} · Operational snapshot · ${escapeHtml(formatDateTime(state.snapshotAt))}</p></div>
+                    <button onclick="downloadCustomerReview()" class="no-print self-start inline-flex items-center gap-2 rounded-xl ui-accent-bg px-3 py-2 text-xs font-semibold text-white">
+                        <i data-lucide="download" class="w-4 h-4"></i> Customer scorecard
+                    </button>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    ${blocks.map(([label, metric, detail, link, action]) => `
+                        <div class="min-w-0 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-3">
+                            <div class="text-xs font-semibold text-slate-600">${label}</div>
+                            <div class="mt-1 text-lg font-bold text-navy-900">${metric}</div>
+                            <div class="mt-1 text-xs text-slate-600">${detail}</div>
+                            ${action ? `<button onclick="${action}" class="no-print mt-2 text-xs font-bold text-brand-700 hover:underline">${link}</button>` : ''}
+                        </div>`).join('')}
+                </div>`;
+        }
+
+        function openSnapshotWatch() {
+            resetFilters(false);
+            document.getElementById('filter-daterange').value = 'ALL';
+            state.swFocus = null;
+            state.swFilter = 'RISK';
+            applyFilters();
+            switchTab('slawatch');
+        }
+
+        function downloadCustomerReview() {
+            const P = state.period;
+            const score = state.scorecard;
+            const { mgr, selGroups, prio, rtype, st } = state.dims;
+            const scope = [selGroups ? selGroups.size + ' selected groups' : mgr === 'ALL' ? 'All groups' : 'Manager filter applied',
+                prio === 'ALL' ? 'All priorities' : prio, rtype === 'ALL' ? 'All request types' : rtype,
+                st === 'ALL' ? 'All statuses' : st].join(' · ');
+            const metrics = score.rows.map(row => {
+                const outcome = { met: 'Met', risk: 'At risk', missed: 'Missed' }[row.status] || '—';
+                return `<tr><th scope="row">${escapeHtml(row.labelText)}</th><td>${row.target ? (row.better === 'up' ? '≥ ' : '≤ ') + fmtMetric(row.target(), row.unit) : '—'}</td>
+                    <td>${fmtMetric(row.prev, row.unit)}</td><td>${fmtMetric(row.cur, row.unit)}</td><td>${outcome}</td></tr>`;
+            }).join('');
+            const basis = state.basis === 'resolved' ? 'SLA outcomes by resolution date.'
+                : 'SLA outcomes for tickets logged in each period. Method · ' + (state.settings.slaMethod === 'strict'
+                    ? 'measured resolved tickets and open breaches.' : 'all tickets with SLA evidence.');
+            const documentHtml = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+                <title>Customer service review</title><style>
+                body{font:15px/1.55 system-ui,sans-serif;color:#172b4d;margin:32px auto;padding:0 16px;max-width:850px}
+                h1{margin-bottom:0}p{margin:8px 0}table{width:100%;border-collapse:collapse;margin-top:20px}
+                th,td{border-bottom:1px solid #dbe3ec;padding:9px;text-align:left}thead{background:#e9f2ff}
+                </style><main><h1>Customer service review${state.isSample ? ' · Sample' : ''}</h1>
+                <p><strong>${escapeHtml(P.label)}</strong> · ${fmtRange(P.start, P.end)}</p>
+                <p>Previous period · ${fmtRange(P.prevStart, P.prevEnd)}</p>
+                <p>Scope · ${escapeHtml(scope)}</p><p>${basis} Open backlog is measured at period end.</p>
+                <table><thead><tr><th>Metric</th><th>Target</th><th>Previous</th><th>Current</th><th>Status</th></tr></thead><tbody>${metrics}</tbody></table>
+                <p>Measured outcomes · ${score.cur.slaEval} resolution SLA · ${score.cur.respEval} first-response SLA</p>
+                <p>Excluded statuses · ${escapeHtml(state.settings.excludeStatuses || 'None')}</p>
+                </main></html>`;
+            downloadTextFile(`Customer_Service_Review_${P.end.toISOString().slice(0, 10)}.html`, documentHtml, 'text/html;charset=utf-8');
+        }
+
         function renderLeadershipTab() {
             const tickets = state.filteredTickets;
             const total = tickets.length;
@@ -3109,9 +3953,9 @@
             const scRow = k => (state.scorecard ? state.scorecard.rows.find(r => r.k === k) : null);
             const kpis = [
                 { label: 'Total Volume', row: scRow('logged'), val: total.toLocaleString(), sub: `${closed} Closed • ${open} Open`, icon: 'ticket', accent: 'border-t-indigo-500', iconBg: 'bg-indigo-50 text-indigo-600' },
-                { label: 'Resolution SLA %', row: scRow('slaPct'), val: `${slaPct.toFixed(1)}%`, valCls: slaPct >= TGT() ? 'text-emerald-600' : slaPct >= TGT() - 7 ? 'text-amber-600' : 'text-rose-600', sub: `Target ${TGT()}% (${(slaPct - TGT()) >= 0 ? '+' : ''}${(slaPct - TGT()).toFixed(1)}) • ${slaS.evaluable} judged`, icon: 'shield-check', accent: slaPct >= TGT() ? 'border-t-emerald-500' : 'border-t-rose-500', iconBg: slaPct >= TGT() ? 'bg-emerald-50 text-emerald-600' : 'bg-rose-50 text-rose-600' },
-                { label: 'Response SLA %', row: scRow('respPct'), val: `${respS.pct.toFixed(1)}%`, valCls: respS.pct >= TGT() ? 'text-emerald-600' : respS.pct >= TGT() - 7 ? 'text-amber-600' : 'text-rose-600', sub: `${respS.breached} late first responses`, icon: 'zap', accent: respS.pct >= TGT() ? 'border-t-emerald-500' : 'border-t-amber-500', iconBg: 'bg-sky-50 text-sky-600' },
-                { label: 'MTTR (Median)', row: scRow('p50'), val: `${percentile(mttrs, 50).toFixed(1)}h`, sub: `P90: ${percentile(mttrs, 90).toFixed(1)}h • Mean: ${avgMttr.toFixed(1)}h`, icon: 'clock', accent: 'border-t-brand-500', iconBg: 'bg-brand-50 text-brand-600' },
+                { label: 'Resolution SLA %', row: scRow('slaPct'), val: slaS.evaluable ? `${slaPct.toFixed(1)}%` : '—', valCls: slaPct >= TGT() ? 'text-emerald-600' : slaPct >= TGT() - 7 ? 'text-amber-600' : 'text-rose-600', sub: `Target ${TGT()}% (${(slaPct - TGT()) >= 0 ? '+' : ''}${(slaPct - TGT()).toFixed(1)}) • ${slaS.evaluable} judged`, icon: 'shield-check', accent: slaPct >= TGT() ? 'border-t-emerald-500' : 'border-t-rose-500', iconBg: slaPct >= TGT() ? 'bg-emerald-50 text-emerald-600' : 'bg-rose-50 text-rose-600' },
+                { label: 'Response SLA %', row: scRow('respPct'), val: respS.evaluable ? `${respS.pct.toFixed(1)}%` : '—', valCls: respS.pct >= TGT() ? 'text-emerald-600' : respS.pct >= TGT() - 7 ? 'text-amber-600' : 'text-rose-600', sub: `${respS.breached} late first responses`, icon: 'zap', accent: respS.pct >= TGT() ? 'border-t-emerald-500' : 'border-t-amber-500', iconBg: 'bg-sky-50 text-sky-600' },
+                { label: 'MTTR (Median)', row: scRow('p50'), val: mttrs.length ? `${percentile(mttrs, 50).toFixed(1)}h` : '—', sub: mttrs.length ? `P90: ${percentile(mttrs, 90).toFixed(1)}h • Mean: ${avgMttr.toFixed(1)}h` : 'No measured resolutions', icon: 'clock', accent: 'border-t-brand-500', iconBg: 'bg-brand-50 text-brand-600' },
                 { label: 'Backlog at Period End', row: scRow('backlog'), val: (state.scorecard ? state.scorecard.cur.backlog : open).toLocaleString(), sub: `${state.scorecard ? state.scorecard.cur.aged : 0} aged • now: ${overdueOpen} overdue, ${atRiskOpen} at risk`, icon: 'inbox', accent: 'border-t-amber-500', iconBg: 'bg-amber-50 text-amber-600', click: "switchTab('slawatch')" },
                 { label: 'Breach Count', row: scRow('breaches'), val: breached.toLocaleString(), valCls: breached > 0 ? 'text-rose-600' : 'text-emerald-600', sub: `${slaS.evaluable ? ((breached / slaS.evaluable) * 100).toFixed(1) : 0}% of judged tickets`, icon: 'alert-triangle', accent: 'border-t-rose-500', iconBg: 'bg-rose-50 text-rose-600' }
             ];
@@ -3128,6 +3972,8 @@
                 </div>
             `).join('');
 
+            renderDeliveryDesk();
+            renderTopBreachTeams();
             renderScorecard();
             renderFindingsPanel('leadership', 'Auto-Generated Leadership & SLA Key Findings');
             const defsEl = document.getElementById('metric-defs');
@@ -3488,7 +4334,7 @@
         // 9. TAB 3: FUNCTIONAL TEAMS
         // =====================================================================
         function getFunctionalTeamStats() {
-            const map = {};
+            const map = Object.create(null);
             state.filteredTickets.forEach(t => {
                 if (!map[t.group]) {
                     map[t.group] = { name: t.group, total: 0, resolved: 0, open: 0, breached: 0, evaluable: 0, overdue: 0, atRisk: 0, reopened: 0, mttrs: [], aging: [0, 0, 0, 0, 0], act: 0, usr: 0, vnd: 0 };
@@ -3520,12 +4366,11 @@
 
         function renderFunctionalTab() {
             const teams = getFunctionalTeamStats().sort((a, b) => b.total - a.total);
-            const activeGrp = document.getElementById('filter-group').value;
-
             document.getElementById('func-cards-grid').innerHTML = teams.map(t => {
                 const barColor = t.slaPct >= TGT() ? 'bg-emerald-500' : t.slaPct >= TGT() - 7 ? 'bg-amber-500' : 'bg-rose-500';
+                const isSelected = state.selectedGroups.includes(t.name);
                 return `
-                <div data-group="${escapeHtml(t.name)}" onclick="filterByGroup(this.dataset.group)" class="elevated-card rounded-2xl p-4 cursor-pointer ${activeGrp === t.name ? 'ring-2 ring-brand-500 border-brand-500' : ''}">
+                <div data-group="${escapeHtml(t.name)}" onclick="filterByGroup(this.dataset.group)" class="elevated-card rounded-2xl p-4 cursor-pointer ${isSelected ? 'ring-2 ring-brand-500 border-brand-500' : ''}">
                     <div class="flex items-center justify-between gap-1 mb-2">
                         <span class="text-xs font-extrabold text-navy-900 truncate">${escapeHtml(t.name)}</span>
                         <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${t.slaPct >= TGT() ? 'bg-emerald-50 text-emerald-700' : t.slaPct >= TGT() - 7 ? 'bg-amber-50 text-amber-700' : 'bg-rose-50 text-rose-700'}">${t.slaPct.toFixed(1)}%</span>
@@ -3638,8 +4483,11 @@
         }
 
         function filterByGroup(grpName) {
-            const sel = document.getElementById('filter-group');
-            sel.value = sel.value === grpName ? 'ALL' : grpName;
+            const idx = state.selectedGroups.indexOf(grpName);
+            if (idx >= 0) state.selectedGroups.splice(idx, 1);
+            else state.selectedGroups.push(grpName);
+            renderGroupMultiSelect();
+            updateGroupMultiSelectLabel();
             applyFilters();
         }
 
@@ -3674,7 +4522,7 @@
             const tickets = scope === 'ALL' ? state.filteredTickets : state.filteredTickets.filter(t => t.group === scope);
             const totalClearedAll = tickets.filter(t => t.isClosed).length || 1;
 
-            const map = {};
+            const map = Object.create(null);
             tickets.forEach(t => {
                 if (!map[t.technician]) {
                     map[t.technician] = {
@@ -4000,7 +4848,7 @@
         function closeExportMenu() {
             document.getElementById('export-menu').classList.add('hidden');
         }
-        window.addEventListener('click', () => { closeExportMenu(); closeThemeMenu(); });
+        window.addEventListener('click', () => { closeExportMenu(); closeThemeMenu(); closeGroupMenu(); closeItsmMenu(); });
 
         function downloadAllFindingsTxt() {
             const sections = [
@@ -4284,10 +5132,12 @@
 
         function getActiveScopeString() {
             const P = state.period || computePeriod();
-            const grp = document.getElementById('filter-group').value;
+            const mgr = document.getElementById('filter-manager') ? document.getElementById('filter-manager').value : 'ALL';
+            const mgrLbl = mgr === 'ALL' ? '' : (mgr === '__UNMAPPED__' ? ' • Manager: Unmapped' : ` • Manager: ${mgr}`);
+            const grpLbl = !state.selectedGroups.length ? 'All' : state.selectedGroups.length <= 2 ? state.selectedGroups.join(', ') : `${state.selectedGroups.length} groups`;
             const prio = document.getElementById('filter-priority').value;
             const basis = document.getElementById('filter-basis').value === 'resolved' ? 'resolved in period' : 'logged in period';
-            return `${P.label} (${fmtRange(P.start, P.end)}, ${basis}) • Group: ${grp === 'ALL' ? 'All' : grp} • Priority: ${prio === 'ALL' ? 'All' : prio} • ${state.filteredTickets.length} tickets`;
+            return `${P.label} (${fmtRange(P.start, P.end)}, ${basis})${mgrLbl} • Group: ${grpLbl} • Priority: ${prio === 'ALL' ? 'All' : prio} • ${state.filteredTickets.length} tickets`;
         }
 
         async function generateAudiencePPT(audience) {
@@ -4301,7 +5151,7 @@
             showToast(`Generating ${audience.toUpperCase()} PowerPoint deck...`, 'info');
 
             try {
-                const tabsNeeded = audience === 'full' ? ['leadership', 'slawatch', 'servicedesk', 'functional', 'members'] : [audience];
+                const tabsNeeded = audience === 'full' ? ['leadership', 'slawatch', 'servicedesk', 'functional', 'members'] : (audience === 'stars' ? [] : [audience]);
                 const { images, insights } = await captureAudienceAssets(tabsNeeded);
 
                 const pptx = new PptxGenJS();
@@ -4502,7 +5352,50 @@
 
                 let fileName = 'Zoho_SDM_Management_Deck.pptx';
 
-                if (audience === 'slawatch') {
+                if (audience === 'stars') {
+                    const starData = computeStarsData();
+                    const curBucket = starData.selected;
+                    fileName = `Star_Performers_Awards_${new Date().toISOString().slice(0, 10)}.pptx`;
+                    addCover('Star Performers & Team Recognition', `${curBucket ? curBucket.label : 'Current Period'} — Individual & Support Group Excellence Awards`, 'Recognition & Awards');
+                    const sInd = curBucket && curBucket.topIndividuals[0];
+                    const sTeam = curBucket && curBucket.topTeams[0];
+                    const starKpis = [
+                        { label: 'Star Individual', val: sInd ? sInd.name : '—', sub: sInd ? `${sInd.score.toFixed(1)}/100 • ${sInd.cleared} cleared` : '', accent: 'CF9F02', color: '172B4D' },
+                        { label: 'Ind. SLA %', val: sInd ? `${sInd.slaPct.toFixed(1)}%` : '—', sub: sInd ? `FCR ${sInd.fcrPct.toFixed(0)}% • MTTR ${sInd.avgMttr.toFixed(1)}h` : '', accent: '22A06B', color: '1F845A' },
+                        { label: 'Star Team', val: sTeam ? sTeam.name : '—', sub: sTeam ? `${sTeam.score.toFixed(1)}/100 • ${sTeam.cleared} cleared` : '', accent: '0C66E4', color: '0C66E4' },
+                        { label: 'Team SLA %', val: sTeam ? `${sTeam.slaPct.toFixed(1)}%` : '—', sub: sTeam ? `Mgr: ${getManagerForGroup(sTeam.name)}` : '', accent: '22A06B', color: '1F845A' }
+                    ];
+                    const starFindings = [
+                        { pill: 'Star Individual', tone: 'good', text: sInd ? `${sInd.name} (${sInd.group}) leads ${curBucket.label} with a Star Score of ${sInd.score.toFixed(1)}/100 — ${sInd.cleared} tickets cleared at ${sInd.slaPct.toFixed(1)}% SLA and ${sInd.fcrPct.toFixed(0)}% FCR.` : 'No individual winner in this period.' },
+                        { pill: 'Star Team', tone: 'good', text: sTeam ? `${sTeam.name} (Manager: ${getManagerForGroup(sTeam.name)}) is Star Team of ${curBucket.label} with ${sTeam.score.toFixed(1)}/100 — ${sTeam.cleared} cleared at ${sTeam.slaPct.toFixed(1)}% SLA.` : 'No team winner in this period.' },
+                        { pill: 'Scoring Model', tone: 'info', text: 'Composite Star Score weights SLA Compliance (35%), Cleared Volume (25%), First Contact Resolution (20%), Low Reopen Rate (10%), and MTTR Speed (10%).' }
+                    ];
+                    addKpiAndFindings(`Spotlight Winners — ${curBucket ? curBucket.label : ''}`, 'Star Performers', starKpis, starFindings, 2, 4);
+                    const indRows = (curBucket ? curBucket.topIndividuals.slice(0, 10) : []).map((m, idx) => [
+                        `#${idx + 1}`, m.name, m.group, m.cleared,
+                        { text: `${m.slaPct.toFixed(1)}%`, bold: true, color: m.slaPct >= TGT() ? '1F845A' : 'B38600' },
+                        `${m.fcrPct.toFixed(0)}%`, `${m.avgMttr.toFixed(1)}h`,
+                        { text: m.score.toFixed(1), bold: true, color: '0C66E4' }
+                    ]);
+                    addTableSlide(`Top Individuals Leaderboard — ${curBucket ? curBucket.label : ''}`, 'Star Performers',
+                        ['Rank', 'Technician', 'Support Group', 'Cleared', 'SLA %', 'FCR %', 'MTTR', 'Star Score'],
+                        indRows.length ? indRows : [['—', 'No data', '', '', '', '', '', '']],
+                        [0.8, 2.5, 2.5, 1.1, 1.3, 1.2, 1.3, 1.63], 3, 4);
+                    const hofRows = starData.buckets.slice(0, 12).map(b => {
+                        const wi = b.topIndividuals[0], wt = b.topTeams[0];
+                        return [
+                            b.label, b.total,
+                            wi ? `${wi.name} (${wi.score.toFixed(0)})` : '—',
+                            wi ? `${wi.slaPct.toFixed(1)}% / ${wi.cleared}` : '—',
+                            wt ? `${wt.name} (${wt.score.toFixed(0)})` : '—',
+                            wt ? `${wt.slaPct.toFixed(1)}% / ${wt.cleared}` : '—'
+                        ];
+                    });
+                    addTableSlide('Hall of Fame — Period-by-Period Winners', 'Star Performers',
+                        ['Period', 'Tickets', 'Star Individual (Score)', 'Ind. SLA / Cleared', 'Star Team (Score)', 'Team SLA / Cleared'],
+                        hofRows.length ? hofRows : [['—', '0', '—', '—', '—', '—']],
+                        [2.0, 1.0, 2.8, 1.9, 2.7, 1.93], 4, 4);
+                } else if (audience === 'slawatch') {
                     fileName = `SLA_Watchlist_Escalations_${new Date().toISOString().slice(0, 10)}.pptx`;
                     const wl = getWatchlist('RISK');
                     const openN = t.filter(x => !x.isClosed).length;
@@ -4925,6 +5818,8 @@
                     </div>
                     ${used === null ? '' : `<div class="h-2.5 rounded-full bg-white border border-slate-200 overflow-hidden mb-3"><div class="h-full ${barCls}" style="width:${Math.min(100, used)}%"></div></div>`}
                     <div class="text-xs">
+                        ${row('Created', formatDateTime(t.createdDate))}
+                        ${row(t.pickupDate ? 'Ticket pickup' : 'Ticket pickup / 1st response', t.pickupDate ? formatDateTime(t.pickupDate) : (t.responded ? `${formatDateTime(t.firstRespDate)} <span class="font-normal text-slate-500">(${fmtDur(t.respElapsed)})</span>` : '<span class="text-slate-400">Not yet picked up</span>'))}
                         ${row('Target', `${fmtDur(t.targetHrs)} <span class="font-normal text-slate-500">(${basis})</span>`)}
                         ${row('Due', formatDateTime(t.dueEffective))}
                         ${!t.isClosed && t.hoursLeft !== null ? row(t.hoursLeft < 0 ? 'Overdue by' : 'Time left', `<span class="${t.hoursLeft < 0 ? 'text-rose-600' : ''}">${fmtDur(t.hoursLeft)}</span>`) : ''}
@@ -4970,7 +5865,7 @@
         }
         window.addEventListener('resize', syncStickyOffsets);
         window.addEventListener('keydown', e => {
-            if (e.key === 'Escape') { closeTicketDetail(); closeMemberDetail(); toggleMappingDrawer(false); closeExportMenu(); closeThemeMenu(); }
+            if (e.key === 'Escape') { closeTicketDetail(); closeMemberDetail(); toggleMappingDrawer(false); closeEmailDrawer(); closeManagerMapDrawer(); closeExportMenu(); closeThemeMenu(); closeGroupMenu(); closeItsmMenu(); }
         });
 
         function closeTicketDetail() { document.getElementById('detail-drawer').classList.add('hidden'); }
@@ -5009,7 +5904,9 @@
                 document.getElementById('set-credit-cap').value = S.creditCap;
                 document.getElementById('set-exclude-statuses').value = S.excludeStatuses;
                 document.getElementById('date-format-detected').textContent = `Currently parsing as ${state.resolvedDateFormat === 'MDY' ? 'MM/DD/YYYY' : 'DD/MM/YYYY'}`;
+                buildItsmMenus();
                 d.classList.remove('hidden');
+                lucide.createIcons();
             } else d.classList.add('hidden');
         }
 
@@ -5091,10 +5988,906 @@
             });
         }
 
+
+        // =====================================================================
+        // 15. MANAGER -> SUPPORT GROUPS & ESCALATION MAPPING EDITOR
+        // =====================================================================
+        function normalizeManagerMapList(list) {
+            return (Array.isArray(list) ? list : []).filter(m => m && typeof m === 'object').map(m => ({
+                manager: String(m.manager ?? '').trim(),
+                email: String(m.email ?? '').trim(),
+                escalationManager: String(m.escalationManager ?? '').trim(),
+                escalationEmail: String(m.escalationEmail ?? '').trim(),
+                escalateEnabled: m.escalateEnabled === true,
+                queues: [...new Map((Array.isArray(m.queues) ? m.queues : [])
+                    .filter(q => typeof q === 'string' && ownershipKey(q))
+                    .map(q => [ownershipKey(q), q.trim()])).values()]
+            }));
+        }
+
+        function isEmail(value) {
+            return /^[A-Z0-9.!#$%&'*+/=?^_{|}~-]+@[A-Z0-9](?:[A-Z0-9.-]*[A-Z0-9])?\.[A-Z]{2,}$/i.test(value)
+                && value.length <= 254 && !value.includes('..');
+        }
+
+        function openManagerMapDrawer() {
+            state.drawerManagerDraft = normalizeManagerMapList(state.settings.managerMap);
+            document.getElementById('manager-add-form').reset();
+            document.getElementById('mm-group-search').value = '';
+            document.getElementById('mm-new-group').value = '';
+            document.getElementById('mm-validation').textContent = '';
+            renderManagerMapping();
+            document.getElementById('manager-map-drawer').classList.remove('hidden');
+            document.getElementById('mm-group-search').focus();
+        }
+
+        function closeManagerMapDrawer() {
+            document.getElementById('manager-map-drawer').classList.add('hidden');
+        }
+
+        function saveManagerMapDrawer(openEmailAfter = false) {
+            const proposed = normalizeManagerMapList(state.drawerManagerDraft);
+            const names = proposed.map(m => ownershipKey(m.manager));
+            const error = document.getElementById('mm-validation');
+            const conflict = [...makeOwnershipIndex(proposed).values()].find(claim => !claim.owner);
+            const invalid = proposed.find(m => (m.email && !isEmail(m.email)) ||
+                (m.escalationEmail && !isEmail(m.escalationEmail)) ||
+                (m.escalateEnabled && !m.escalationEmail));
+            error.textContent = !names.every(n => n && !['all', '__unmapped__'].includes(n)) ? 'Enter a valid name for each manager.'
+                : new Set(names).size !== names.length ? 'Give each manager a unique name.'
+                : conflict ? 'Resolve groups with conflicting owners before saving.'
+                : invalid ? 'Check the email and escalation settings for ' + invalid.manager + '.' : '';
+            if (error.textContent) return;
+            state.settings.managerMap = proposed;
+            saveSettings();
+            populateFilters();
+            applyFilters();
+            closeManagerMapDrawer();
+            showToast('Ownership and escalation settings saved', 'success');
+            if (openEmailAfter) openEmailDrawer();
+        }
+
+        function addFullManagerRow() {
+            const form = document.getElementById('manager-add-form');
+            const fields = new FormData(form);
+            const name = fields.get('manager').trim();
+            if (!name || ['all', '__unmapped__'].includes(ownershipKey(name))) return showToast('Enter a valid manager name', 'error');
+            if (state.drawerManagerDraft.some(m => ownershipKey(m.manager) === ownershipKey(name))) {
+                return showToast('That manager already exists', 'error');
+            }
+            state.drawerManagerDraft.push({
+                manager: name, email: fields.get('email').trim(), escalationManager: fields.get('escalationManager').trim(),
+                escalationEmail: fields.get('escalationEmail').trim(), escalateEnabled: false, queues: []
+            });
+            form.reset();
+            renderManagerMapping();
+        }
+
+        function assignGroup(group, ownerIndex) {
+            const key = ownershipKey(group);
+            state.drawerManagerDraft.forEach(m => { m.queues = m.queues.filter(q => ownershipKey(q) !== key); });
+            if (ownerIndex !== '' && Number(ownerIndex) >= 0) state.drawerManagerDraft[Number(ownerIndex)].queues.push(group);
+            renderOwnershipTable();
+        }
+
+        function addCustomGroup() {
+            const input = document.getElementById('mm-new-group');
+            const owner = document.getElementById('mm-new-group-owner').value;
+            const group = input.value.trim();
+            if (!group || owner === '') {
+                return showToast('Enter a support group and choose its manager', 'error');
+            }
+            assignGroup(group, owner);
+            input.value = '';
+        }
+
+        function updateManagerDraftField(idx, field, value) {
+            state.drawerManagerDraft[idx][field] = value;
+            renderOwnershipTable();
+        }
+
+        function removeManagerRow(idx) {
+            state.drawerManagerDraft.splice(idx, 1);
+            renderManagerMapping();
+        }
+
+        function renderManagerMapping() {
+            document.getElementById('full-manager-mapping-container').innerHTML = state.drawerManagerDraft.map((m, idx) => `
+                <div class="rounded-xl border border-slate-200 bg-white p-3 space-y-3">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        ${[['manager', 'Manager name', 'text'], ['email', 'Manager email', 'email'],
+                            ['escalationManager', 'Escalation contact', 'text'], ['escalationEmail', 'Escalation email', 'email']].map(([field, label, type]) => `
+                            <label class="text-xs font-semibold text-slate-600">${label}
+                                <input type="${type}" value="${escapeHtml(m[field])}" onchange="updateManagerDraftField(${idx}, '${field}', this.value.trim())" class="block w-full mt-1 rounded-lg border border-slate-200 px-2.5 py-2 text-sm">
+                            </label>`).join('')}
+                    </div>
+                    <div class="flex flex-wrap justify-between gap-2 text-xs">
+                        <label class="inline-flex items-center gap-2"><input type="checkbox" ${m.escalateEnabled ? 'checked' : ''} onchange="updateManagerDraftField(${idx}, 'escalateEnabled', this.checked)"> Suggest escalation CC on urgent queue alerts</label>
+                        <button type="button" class="font-semibold text-rose-700" onclick="removeManagerRow(${idx})">Remove manager</button>
+                    </div>
+                </div>`).join('') || '<p class="text-sm text-slate-500">Add a manager to start assigning groups.</p>';
+            renderOwnershipTable();
+        }
+
+        function renderOwnershipTable() {
+            const managers = state.drawerManagerDraft;
+            const claims = makeOwnershipIndex(managers);
+            const labels = new Map(managers.flatMap(m => m.queues.map(q => [ownershipKey(q), q])));
+            const active = new Map();
+            for (const ticket of state.normalizedTickets) {
+                if (!ticket.excluded) active.set(ticket.groupKey, ticket.group);
+            }
+            for (const [key, label] of active) labels.set(key, label);
+            const query = ownershipKey(document.getElementById('mm-group-search').value);
+            const options = managers.map((m, index) => `<option value="${index}">${escapeHtml(m.manager || 'Unnamed manager')}</option>`).join('');
+            const custom = document.getElementById('mm-new-group-owner');
+            const previous = custom.value;
+            custom.innerHTML = '<option value="">Choose manager</option>' + options;
+            if ([...custom.options].some(o => o.value === previous)) custom.value = previous;
+            const gaps = [...active.keys()].filter(key => !claims.get(key)?.owner).length;
+            document.getElementById('mm-unmapped-pill').textContent = gaps + ' of ' + active.size + ' loaded groups need ownership';
+
+            const box = document.getElementById('mm-reverse-table');
+            box.innerHTML = [...labels].filter(([, label]) => ownershipKey(label).includes(query))
+                .sort(([ka, a], [kb, b]) => Number(Boolean(claims.get(ka)?.owner)) - Number(Boolean(claims.get(kb)?.owner)) || a.localeCompare(b))
+                .map(([key, label]) => {
+                    const claim = claims.get(key);
+                    const owner = claim?.owner;
+                    const status = key === '' ? 'Check the Support Group column or correct missing values'
+                        : claim && !owner ? 'Conflict • ' + claim.owners.map(m => m.manager).join(', ')
+                        : !active.has(key) ? 'Outside loaded data'
+                        : !owner ? 'Unassigned'
+                        : !isEmail(owner.email) ? 'Manager email needed'
+                        : owner.escalationEmail ? 'Escalates to ' + (owner.escalationManager || owner.escalationEmail) : 'Manager email ready';
+                    return `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2 items-center py-2 px-3">
+                        <div class="min-w-0 break-words"><strong>${escapeHtml(label)}</strong>
+                            <div class="text-[11px] ${owner ? 'text-slate-500' : 'text-amber-800'}">${escapeHtml(status)}</div>
+                        </div>
+                        ${key ? `<select aria-label="Owner for ${escapeHtml(label)}" data-group="${escapeHtml(label)}" onchange="assignGroup(this.dataset.group, this.value)" class="w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5">
+                            <option value="">${claim && !owner ? 'Resolve conflict' : 'Unassigned'}</option>${claim && !owner ? '<option value="-1">Clear assignment</option>' : ''}${options}
+                        </select>` : ''}
+                    </div>`;
+                }).join('') || '<p class="px-3 py-4 text-slate-500">No matching groups.</p>';
+            box.querySelectorAll('select').forEach(select => {
+                const idx = managers.indexOf(claims.get(ownershipKey(select.dataset.group))?.owner);
+                select.value = idx < 0 ? '' : String(idx);
+            });
+        }
+
+        // =====================================================================
+        // 16. TOP 5 / TOP 10 SLA BREACH TEAMS (BIG PICTURE + COLLAPSIBLE DETAIL)
+        // =====================================================================
+        function setTopBreachLimit(n) {
+            state.topBreachLimit = n;
+            renderTopBreachTeams();
+            lucide.createIcons();
+        }
+        function toggleBreachTeamRow(grp) {
+            state.expandedBreachTeams[grp] = !state.expandedBreachTeams[grp];
+            renderTopBreachTeams();
+            lucide.createIcons();
+        }
+        function expandCollapseAllBreachTeams(expand) {
+            const teams = getTopBreachTeamData().slice(0, state.topBreachLimit);
+            teams.forEach(t => { state.expandedBreachTeams[t.name] = expand; });
+            renderTopBreachTeams();
+            lucide.createIcons();
+        }
+        function getTopBreachTeamData() {
+            const tickets = state.filteredTickets;
+            const totalBreaches = tickets.filter(t => t.isBreached).length;
+            const map = Object.create(null);
+            tickets.forEach(t => {
+                if (!map[t.group]) {
+                    map[t.group] = {
+                        name: t.group, manager: getManagerForGroup(t.group),
+                        total: 0, evaluable: 0, breached: 0, openOverdue: 0,
+                        prioBreach: { Critical: 0, High: 0, Medium: 0, Low: 0 },
+                        catBreach: {}, mttrs: [], breachedTickets: []
+                    };
+                }
+                const g = map[t.group];
+                g.total++;
+                if (t.slaCounted) g.evaluable++;
+                if (t.resolutionHours !== null) g.mttrs.push(t.resolutionHours);
+                if (t.isBreached) {
+                    g.breached++;
+                    if (!t.isClosed) g.openOverdue++;
+                    g.prioBreach[t.priority] = (g.prioBreach[t.priority] || 0) + 1;
+                    g.catBreach[t.category] = (g.catBreach[t.category] || 0) + 1;
+                    g.breachedTickets.push(t);
+                }
+            });
+            return Object.values(map)
+                .filter(g => g.breached > 0)
+                .map(g => ({
+                    ...g,
+                    sharePct: totalBreaches ? (g.breached / totalBreaches) * 100 : 0,
+                    slaPct: g.evaluable ? ((g.evaluable - g.breached) / g.evaluable) * 100 : 100,
+                    avgMttr: g.mttrs.length ? g.mttrs.reduce((a, b) => a + b, 0) / g.mttrs.length : 0,
+                    topCats: Object.entries(g.catBreach).sort((a, b) => b[1] - a[1]).slice(0, 3)
+                }))
+                .sort((a, b) => b.breached - a.breached || a.slaPct - b.slaPct);
+        }
+
+        function renderTopBreachTeams() {
+            const el = document.getElementById('lead-top-breach-teams');
+            if (!el) return;
+            const all = getTopBreachTeamData();
+            const top = all.slice(0, state.topBreachLimit);
+            const totalBreaches = state.filteredTickets.filter(t => t.isBreached).length;
+            const topBreachSum = top.reduce((s, g) => s + g.breached, 0);
+            const anyExpanded = top.some(g => state.expandedBreachTeams[g.name]);
+
+            el.innerHTML = `
+                <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+                    <div class="flex items-center gap-2.5">
+                        <div class="w-9 h-9 rounded-xl bg-rose-50 text-rose-600 border border-rose-200 flex items-center justify-center shrink-0">
+                            <i data-lucide="alert-triangle" class="w-4 h-4"></i>
+                        </div>
+                        <div>
+                            <h2 class="text-sm font-extrabold text-navy-900">Top ${state.topBreachLimit} Teams with Most SLA Breaches</h2>
+                            <p class="text-xs text-slate-500">${all.length ? `Top ${top.length} account for <strong class="text-rose-600">${topBreachSum}</strong> of <strong>${totalBreaches}</strong> breaches (${totalBreaches ? ((topBreachSum / totalBreaches) * 100).toFixed(0) : 0}%) • Click any team to expand details` : 'Zero SLA breaches in the current reporting scope'}</p>
+                        </div>
+                    </div>
+                    <div class="no-print flex items-center gap-2">
+                        <div class="inline-flex rounded-lg bg-slate-100 p-0.5 text-xs">
+                            <button onclick="setTopBreachLimit(5)" class="px-2.5 py-1 rounded-md font-bold transition ${state.topBreachLimit === 5 ? 'bg-navy-900 text-white shadow-sm' : 'text-slate-600 hover:text-navy-900'}">Top 5</button>
+                            <button onclick="setTopBreachLimit(10)" class="px-2.5 py-1 rounded-md font-bold transition ${state.topBreachLimit === 10 ? 'bg-navy-900 text-white shadow-sm' : 'text-slate-600 hover:text-navy-900'}">Top 10</button>
+                        </div>
+                        ${top.length ? `<button onclick="expandCollapseAllBreachTeams(${!anyExpanded})" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 transition">${anyExpanded ? 'Collapse All' : 'Expand All'}</button>` : ''}
+                    </div>
+                </div>
+                ${!top.length ? '<div class="py-6 text-center text-xs text-emerald-700 bg-emerald-50/70 rounded-xl border border-emerald-200 font-semibold">All support groups are 100% SLA compliant in this period.</div>' : `
+                <div class="space-y-2.5">
+                    ${top.map((g, idx) => {
+                        const open = !!state.expandedBreachTeams[g.name];
+                        const worstTickets = [...g.breachedTickets].sort((a, b) => (b.overrunPct || 0) - (a.overrunPct || 0)).slice(0, 5);
+                        return `
+                        <div class="rounded-xl border ${open ? 'border-rose-300 bg-rose-50/20' : 'border-slate-200 bg-white'} overflow-hidden transition">
+                            <div data-grp="${escapeHtml(g.name)}" onclick="toggleBreachTeamRow(this.dataset.grp)" class="px-4 py-3 flex flex-wrap items-center justify-between gap-3 cursor-pointer hover:bg-slate-50/80 transition">
+                                <div class="flex items-center gap-3 min-w-[220px] flex-1">
+                                    <span class="w-6 h-6 rounded-lg ${idx === 0 ? 'bg-rose-600 text-white' : idx < 3 ? 'bg-rose-100 text-rose-700' : 'bg-slate-100 text-slate-700'} text-xs font-extrabold flex items-center justify-center shrink-0">#${idx + 1}</span>
+                                    <div class="min-w-0">
+                                        <div class="flex items-center gap-2 flex-wrap">
+                                            <span class="text-xs sm:text-sm font-bold text-navy-900">${escapeHtml(g.name)}</span>
+                                            <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-600 border border-slate-200">Mgr: ${escapeHtml(g.manager)}</span>
+                                            ${g.openOverdue ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700">${g.openOverdue} still overdue</span>` : ''}
+                                        </div>
+                                        <div class="mt-1.5 flex items-center gap-2 max-w-md">
+                                            <div class="flex-1 h-1.5 rounded-full bg-slate-100 overflow-hidden"><div class="h-full bg-rose-500 rounded-full" style="width:${Math.min(100, g.sharePct)}%"></div></div>
+                                            <span class="text-[10.5px] font-semibold text-slate-500 whitespace-nowrap">${g.sharePct.toFixed(1)}% of all breaches</span>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="flex items-center gap-4 text-right shrink-0">
+                                    <div><div class="text-sm font-extrabold text-rose-600">${g.breached}</div><div class="text-[10px] text-slate-400 uppercase font-semibold">Breaches</div></div>
+                                    <div><div class="text-sm font-bold ${g.slaPct >= TGT() ? 'text-emerald-600' : g.slaPct >= TGT() - 7 ? 'text-amber-600' : 'text-rose-600'}">${g.slaPct.toFixed(1)}%</div><div class="text-[10px] text-slate-400 uppercase font-semibold">SLA %</div></div>
+                                    <div class="hidden sm:block"><div class="text-sm font-bold text-navy-900">${g.avgMttr.toFixed(1)}h</div><div class="text-[10px] text-slate-400 uppercase font-semibold">Avg MTTR</div></div>
+                                    <div class="w-7 h-7 rounded-lg bg-slate-100 flex items-center justify-center text-slate-500">
+                                        ${open ? '<i data-lucide="chevron-down" class="w-4 h-4"></i>' : '<i data-lucide="chevron-right" class="w-4 h-4"></i>'}
+                                    </div>
+                                </div>
+                            </div>
+                            ${open ? `
+                            <div class="px-4 pb-4 pt-2 border-t border-slate-200/80 bg-slate-50/70 space-y-3">
+                                <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                                    <div class="p-3 rounded-xl bg-white border border-slate-200">
+                                        <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-2">Breaches by Priority</div>
+                                        <div class="grid grid-cols-4 gap-1.5 text-center text-xs">
+                                            <div class="p-1.5 rounded-lg bg-rose-50 text-rose-700 font-bold">${g.prioBreach.Critical}<span class="block text-[9.5px] font-normal">P1</span></div>
+                                            <div class="p-1.5 rounded-lg bg-amber-50 text-amber-700 font-bold">${g.prioBreach.High}<span class="block text-[9.5px] font-normal">P2</span></div>
+                                            <div class="p-1.5 rounded-lg bg-sky-50 text-sky-700 font-bold">${g.prioBreach.Medium}<span class="block text-[9.5px] font-normal">P3</span></div>
+                                            <div class="p-1.5 rounded-lg bg-slate-100 text-slate-700 font-bold">${g.prioBreach.Low}<span class="block text-[9.5px] font-normal">P4</span></div>
+                                        </div>
+                                    </div>
+                                    <div class="p-3 rounded-xl bg-white border border-slate-200">
+                                        <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-2">Top Breached Categories</div>
+                                        <div class="space-y-1 text-xs">
+                                            ${g.topCats.map(([c, n]) => `<div class="flex justify-between gap-2"><span class="text-slate-700 truncate">${escapeHtml(c)}</span><span class="font-bold text-rose-600">${n}</span></div>`).join('')}
+                                        </div>
+                                    </div>
+                                    <div class="p-3 rounded-xl bg-white border border-slate-200 flex flex-col justify-between gap-2">
+                                        <div>
+                                            <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Team Scope</div>
+                                            <p class="text-xs text-slate-600"><strong>${g.total}</strong> total tickets • <strong>${g.evaluable}</strong> SLA-judged • <strong>${g.breached}</strong> missed</p>
+                                        </div>
+                                        <button type="button" data-grp="${escapeHtml(g.name)}" onclick="event.stopPropagation(); selectOnlyGroup(this.dataset.grp)" class="no-print w-full px-3 py-1.5 rounded-lg text-xs font-bold bg-navy-900 hover:bg-brand-600 text-white transition">Filter Dashboard to This Team</button>
+                                    </div>
+                                </div>
+                                <div class="rounded-xl bg-white border border-slate-200 overflow-hidden">
+                                    <div class="px-3 py-2 bg-slate-50 border-b border-slate-200 text-[10.5px] font-bold uppercase tracking-wider text-slate-500">Top Breached Tickets (Click to inspect)</div>
+                                    <div class="divide-y divide-slate-100">
+                                        ${worstTickets.map(t => `
+                                            <div data-id="${escapeHtml(t.id)}" onclick="openTicketDetail(this.dataset.id)" class="px-3 py-2 hover:bg-brand-50/40 cursor-pointer flex items-center justify-between gap-2 text-xs">
+                                                <div class="min-w-0 flex items-center gap-2">
+                                                    <span class="font-mono font-bold text-navy-900 shrink-0">${escapeHtml(t.id)}</span>
+                                                    ${priorityBadge(t.priority)}
+                                                    <span class="text-slate-700 truncate">${escapeHtml(t.subject)}</span>
+                                                </div>
+                                                <div class="flex items-center gap-2 shrink-0">
+                                                    <span class="text-slate-500 hidden sm:inline">${escapeHtml(t.technician)}</span>
+                                                    ${slaStateBadge(t.slaState)}
+                                                </div>
+                                            </div>
+                                        `).join('')}
+                                    </div>
+                                </div>
+                            </div>` : ''}
+                        </div>`;
+                    }).join('')}
+                </div>`}
+            `;
+        }
+
+        // =====================================================================
+        // 17. STAR PERFORMERS & AWARDS ENGINE (MONTH / QUARTER / HALF-YEAR / YEAR)
+        // =====================================================================
+        function setStarGranularity(g) {
+            state.starGranularity = g;
+            state.starSelectedPeriod = null;
+            renderStarsTab();
+            lucide.createIcons();
+        }
+        function onStarPeriodSelect() {
+            state.starSelectedPeriod = document.getElementById('star-period-select').value;
+            renderStarsTab();
+            lucide.createIcons();
+        }
+
+        function getStarBucketKeyAndLabel(d, gran) {
+            const fyM = (state.settings.fyStartMonth || 4) - 1;
+            const y = d.getFullYear(), m = d.getMonth();
+            if (gran === 'month') {
+                return {
+                    key: `${y}-${String(m + 1).padStart(2, '0')}`,
+                    label: d.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })
+                };
+            }
+            const fyStartYr = m >= fyM ? y : y - 1;
+            const fyLbl = fyM === 0 ? `FY${fyStartYr}` : `FY${fyStartYr}-${String((fyStartYr + 1) % 100).padStart(2, '0')}`;
+            const monthsInFy = ((m - fyM) + 12) % 12;
+            if (gran === 'quarter') {
+                const q = Math.floor(monthsInFy / 3) + 1;
+                return { key: `${fyStartYr}-Q${q}`, label: `Q${q} ${fyLbl}` };
+            }
+            if (gran === 'half') {
+                const h = monthsInFy >= 6 ? 2 : 1;
+                return { key: `${fyStartYr}-H${h}`, label: `H${h} ${fyLbl}` };
+            }
+            return { key: `${fyStartYr}-FY`, label: fyLbl };
+        }
+
+        function scoreEntities(tickets, keyField, minCleared) {
+            const map = Object.create(null);
+            tickets.forEach(t => {
+                const k = t[keyField];
+                if (!k || k === 'Unassigned') return;
+                if (!map[k]) {
+                    map[k] = {
+                        name: k, group: t.group, manager: getManagerForGroup(t.group),
+                        total: 0, cleared: 0, evaluable: 0, breached: 0, fcr: 0, reopened: 0, mttrs: []
+                    };
+                }
+                const e = map[k];
+                e.total++;
+                if (t.isClosed) { e.cleared++; if (t.isFcr) e.fcr++; }
+                if (t.slaCounted) { e.evaluable++; if (t.isBreached) e.breached++; }
+                if (t.reopenCount > 0) e.reopened++;
+                if (t.resolutionHours !== null) e.mttrs.push(t.resolutionHours);
+            });
+            let list = Object.values(map).map(e => ({
+                ...e,
+                slaPct: e.evaluable ? ((e.evaluable - e.breached) / e.evaluable) * 100 : 100,
+                fcrPct: e.cleared ? (e.fcr / e.cleared) * 100 : 0,
+                reopenPct: e.total ? (e.reopened / e.total) * 100 : 0,
+                avgMttr: e.mttrs.length ? e.mttrs.reduce((a, b) => a + b, 0) / e.mttrs.length : 0
+            }));
+            const qualified = list.filter(e => e.cleared >= minCleared);
+            if (qualified.length) list = qualified;
+            const maxCleared = Math.max(1, ...list.map(e => e.cleared));
+            const maxMttr = Math.max(1, ...list.map(e => e.avgMttr));
+            return list.map(e => {
+                const volScore = (e.cleared / maxCleared) * 100;
+                const reopenQuality = Math.max(0, 100 - e.reopenPct * 5);
+                const speedScore = e.avgMttr > 0 ? Math.max(0, 100 - (e.avgMttr / maxMttr) * 60) : 70;
+                const score = 0.35 * e.slaPct + 0.25 * volScore + 0.20 * e.fcrPct + 0.10 * reopenQuality + 0.10 * speedScore;
+                return { ...e, score };
+            }).sort((a, b) => b.score - a.score || b.cleared - a.cleared);
+        }
+
+        function computeStarsData() {
+            const gran = state.starGranularity || 'month';
+            const src = gran === 'current' ? state.filteredTickets : (state.dimTickets || state.normalizedTickets.filter(passesDimFilters));
+            const bucketsMap = {};
+            if (gran === 'current') {
+                const lbl = state.period ? state.period.label : 'Current Filter';
+                bucketsMap['CURRENT'] = { key: 'CURRENT', label: lbl, tickets: src };
+            } else {
+                src.forEach(t => {
+                    const d = t.resolvedDate || t.createdDate;
+                    if (!d) return;
+                    const { key, label } = getStarBucketKeyAndLabel(d, gran);
+                    if (!bucketsMap[key]) bucketsMap[key] = { key, label, tickets: [] };
+                    bucketsMap[key].tickets.push(t);
+                });
+            }
+            const buckets = Object.values(bucketsMap)
+                .sort((a, b) => (a.key < b.key ? 1 : -1))
+                .map(b => ({
+                    key: b.key,
+                    label: b.label,
+                    total: b.tickets.length,
+                    topIndividuals: scoreEntities(b.tickets, 'technician', 3),
+                    topTeams: scoreEntities(b.tickets, 'group', 5)
+                }));
+            const selected = buckets.find(b => b.key === state.starSelectedPeriod) || buckets[0] || null;
+            if (selected) state.starSelectedPeriod = selected.key;
+            return { gran, buckets, selected };
+        }
+
+        function selectStarPeriodFromHof(key) {
+            state.starSelectedPeriod = key;
+            renderStarsTab();
+            lucide.createIcons();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        function renderStarsTab() {
+            const { gran, buckets, selected } = computeStarsData();
+            document.querySelectorAll('.star-gran-btn').forEach(btn => {
+                const on = btn.dataset.starGran === gran;
+                btn.className = `star-gran-btn px-3 py-1.5 rounded-lg text-xs font-bold transition ${on ? 'bg-navy-900 text-white shadow-sm' : 'text-slate-600 hover:text-navy-900'}`;
+            });
+            const sel = document.getElementById('star-period-select');
+            if (sel) {
+                sel.classList.toggle('hidden', gran === 'current');
+                sel.innerHTML = buckets.map(b => `<option value="${escapeHtml(b.key)}" ${selected && b.key === selected.key ? 'selected' : ''}>${escapeHtml(b.label)} (${b.total})</option>`).join('');
+            }
+
+            const hero = document.getElementById('stars-hero-grid');
+            const indPodium = document.getElementById('stars-ind-podium');
+            const teamPodium = document.getElementById('stars-team-podium');
+            const hofTbody = document.getElementById('stars-hof-tbody');
+
+            if (!selected || !selected.total) {
+                hero.innerHTML = '<div class="lg:col-span-2 elevated-card rounded-2xl p-8 text-center text-sm text-slate-400">No tickets available for the selected award period.</div>';
+                indPodium.innerHTML = ''; teamPodium.innerHTML = ''; hofTbody.innerHTML = '';
+                return;
+            }
+
+            const wInd = selected.topIndividuals[0];
+            const wTeam = selected.topTeams[0];
+            const periodTag = gran === 'month' ? 'Month' : gran === 'quarter' ? 'Quarter' : gran === 'half' ? 'Half-Year' : gran === 'year' ? 'Year' : 'Period';
+
+            hero.innerHTML = `
+                <div class="rounded-2xl p-6 bg-gradient-to-br from-amber-50 via-white to-amber-50/40 border-2 border-amber-300 shadow-sm relative overflow-hidden">
+                    <div class="flex items-start justify-between gap-3 mb-4">
+                        <div>
+                            <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10.5px] font-extrabold uppercase tracking-wider bg-amber-100 text-amber-800 border border-amber-300">
+                                <i data-lucide="award" class="w-3 h-3"></i> Star of the ${periodTag} • ${escapeHtml(selected.label)}
+                            </span>
+                            <h3 class="text-2xl font-extrabold text-navy-900 mt-2">${wInd ? escapeHtml(wInd.name) : '—'}</h3>
+                            <p class="text-xs text-slate-600 mt-0.5">${wInd ? `${escapeHtml(wInd.group)} • Manager: ${escapeHtml(wInd.manager)}` : 'No qualifying technician'}</p>
+                        </div>
+                        <div class="text-right">
+                            <div class="text-3xl font-extrabold text-amber-600 font-display">${wInd ? wInd.score.toFixed(1) : '—'}</div>
+                            <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Star Score / 100</div>
+                        </div>
+                    </div>
+                    ${wInd ? `
+                    <div class="grid grid-cols-4 gap-2 text-center">
+                        <div class="p-2.5 rounded-xl bg-white border border-amber-200/70"><div class="text-base font-extrabold text-navy-900">${wInd.cleared}</div><div class="text-[10px] text-slate-500">Cleared</div></div>
+                        <div class="p-2.5 rounded-xl bg-white border border-amber-200/70"><div class="text-base font-extrabold text-emerald-600">${wInd.slaPct.toFixed(1)}%</div><div class="text-[10px] text-slate-500">SLA %</div></div>
+                        <div class="p-2.5 rounded-xl bg-white border border-amber-200/70"><div class="text-base font-extrabold text-brand-600">${wInd.fcrPct.toFixed(0)}%</div><div class="text-[10px] text-slate-500">FCR %</div></div>
+                        <div class="p-2.5 rounded-xl bg-white border border-amber-200/70"><div class="text-base font-extrabold text-navy-900">${wInd.avgMttr.toFixed(1)}h</div><div class="text-[10px] text-slate-500">Avg MTTR</div></div>
+                    </div>` : ''}
+                </div>
+                <div class="rounded-2xl p-6 bg-gradient-to-br from-brand-50 via-white to-sky-50/40 border-2 border-brand-400 shadow-sm relative overflow-hidden">
+                    <div class="flex items-start justify-between gap-3 mb-4">
+                        <div>
+                            <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10.5px] font-extrabold uppercase tracking-wider bg-brand-100 text-brand-700 border border-brand-400/50">
+                                <i data-lucide="shield-check" class="w-3 h-3"></i> Star Team of the ${periodTag} • ${escapeHtml(selected.label)}
+                            </span>
+                            <h3 class="text-2xl font-extrabold text-navy-900 mt-2">${wTeam ? escapeHtml(wTeam.name) : '—'}</h3>
+                            <p class="text-xs text-slate-600 mt-0.5">${wTeam ? `Manager: ${escapeHtml(wTeam.manager)} • ${wTeam.total} total tickets` : 'No qualifying team'}</p>
+                        </div>
+                        <div class="text-right">
+                            <div class="text-3xl font-extrabold text-brand-600 font-display">${wTeam ? wTeam.score.toFixed(1) : '—'}</div>
+                            <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Star Score / 100</div>
+                        </div>
+                    </div>
+                    ${wTeam ? `
+                    <div class="grid grid-cols-4 gap-2 text-center">
+                        <div class="p-2.5 rounded-xl bg-white border border-brand-200/70"><div class="text-base font-extrabold text-navy-900">${wTeam.cleared}</div><div class="text-[10px] text-slate-500">Cleared</div></div>
+                        <div class="p-2.5 rounded-xl bg-white border border-brand-200/70"><div class="text-base font-extrabold text-emerald-600">${wTeam.slaPct.toFixed(1)}%</div><div class="text-[10px] text-slate-500">SLA %</div></div>
+                        <div class="p-2.5 rounded-xl bg-white border border-brand-200/70"><div class="text-base font-extrabold text-brand-600">${wTeam.fcrPct.toFixed(0)}%</div><div class="text-[10px] text-slate-500">FCR %</div></div>
+                        <div class="p-2.5 rounded-xl bg-white border border-brand-200/70"><div class="text-base font-extrabold text-navy-900">${wTeam.avgMttr.toFixed(1)}h</div><div class="text-[10px] text-slate-500">Avg MTTR</div></div>
+                    </div>` : ''}
+                </div>
+            `;
+
+            const medalStyle = [
+                'bg-amber-100 text-amber-800 border-amber-300',
+                'bg-slate-200 text-slate-700 border-slate-300',
+                'bg-orange-100 text-orange-800 border-orange-300'
+            ];
+            const renderPodiumRows = (items, isTeam) => items.slice(0, 3).map((e, i) => `
+                <div class="p-3.5 rounded-xl border border-slate-200 bg-slate-50/60 flex items-center justify-between gap-3">
+                    <div class="flex items-center gap-3 min-w-0">
+                        <span class="w-8 h-8 rounded-xl border text-xs font-extrabold flex items-center justify-center shrink-0 ${medalStyle[i] || medalStyle[2]}">#${i + 1}</span>
+                        <div class="min-w-0">
+                            <div class="text-sm font-bold text-navy-900 truncate">${escapeHtml(e.name)}</div>
+                            <div class="text-[11px] text-slate-500 truncate">${isTeam ? `Mgr: ${escapeHtml(e.manager)}` : `${escapeHtml(e.group)}`} • ${e.cleared} cleared • ${e.slaPct.toFixed(1)}% SLA • ${e.fcrPct.toFixed(0)}% FCR</div>
+                        </div>
+                    </div>
+                    <div class="text-right shrink-0">
+                        <div class="text-base font-extrabold text-brand-700">${e.score.toFixed(1)}</div>
+                        <div class="text-[10px] text-slate-400">Score</div>
+                    </div>
+                </div>
+            `).join('') || '<div class="text-xs text-slate-400 py-4 text-center">Not enough data.</div>';
+
+            indPodium.innerHTML = renderPodiumRows(selected.topIndividuals, false);
+            teamPodium.innerHTML = renderPodiumRows(selected.topTeams, true);
+
+            const hofTitle = document.getElementById('stars-hof-title');
+            if (hofTitle) hofTitle.textContent = `Hall of Fame — ${periodTag}-by-${periodTag} Winners (${buckets.length})`;
+
+            hofTbody.innerHTML = buckets.map(b => {
+                const wi = b.topIndividuals[0], wt = b.topTeams[0];
+                const isSel = selected && b.key === selected.key;
+                return `
+                    <tr data-key="${escapeHtml(b.key)}" onclick="selectStarPeriodFromHof(this.dataset.key)" class="cursor-pointer transition ${isSel ? 'bg-amber-50/70' : 'hover:bg-slate-50'}">
+                        <td class="py-2.5 px-3 font-bold text-navy-900">${escapeHtml(b.label)} ${isSel ? '<span class="ml-1 px-1.5 py-0.5 rounded text-[9.5px] bg-amber-200 text-amber-900">Viewing</span>' : ''}</td>
+                        <td class="py-2.5 px-3 text-right text-slate-600">${b.total.toLocaleString()}</td>
+                        <td class="py-2.5 px-3 font-semibold text-navy-900">${wi ? `${escapeHtml(wi.name)} <span class="text-[11px] text-slate-400 font-normal">(${escapeHtml(wi.group)})</span>` : '—'}</td>
+                        <td class="py-2.5 px-3 text-right text-xs">${wi ? `<span class="font-bold text-emerald-600">${wi.slaPct.toFixed(1)}%</span> / ${wi.cleared}` : '—'}</td>
+                        <td class="py-2.5 px-3 font-semibold text-brand-700">${wt ? `${escapeHtml(wt.name)} <span class="text-[11px] text-slate-400 font-normal">(Mgr: ${escapeHtml(wt.manager)})</span>` : '—'}</td>
+                        <td class="py-2.5 px-3 text-right text-xs">${wt ? `<span class="font-bold text-emerald-600">${wt.slaPct.toFixed(1)}%</span> / ${wt.cleared}` : '—'}</td>
+                    </tr>`;
+            }).join('');
+        }
+
+
+        // =====================================================================
+        // 18. MANAGER EMAIL & AUTOMATIC QUEUE DIGEST / ESCALATION ENGINE
+        // =====================================================================
+        function collectEmailReports() {
+            const reports = new Map();
+            for (const manager of state.settings.managerMap) {
+                reports.set(manager, { manager, open: [], resolved: [], groups: new Set() });
+            }
+            for (const ticket of state.normalizedTickets) {
+                if (ticket.excluded) continue;
+                const owner = state.ownership.get(ticket.groupKey)?.owner;
+                const report = reports.get(owner);
+                if (!report) continue;
+                report.groups.add(ticket.group);
+                if (!ticket.isClosed) report.open.push(ticket);
+                else if (ticket.resolvedDate) report.resolved.push(ticket);
+            }
+            return [...reports.values()].filter(report => report.groups.size);
+        }
+
+        function queueAlertCounts(tickets) {
+            const agedDays = state.settings.agedDays;
+            return {
+                overdue: tickets.filter(t => t.slaState === 'Overdue').length,
+                risk: tickets.filter(t => t.slaState === 'At Risk').length,
+                aged: tickets.filter(t => t.agingDays > agedDays).length,
+                late: tickets.filter(t => t.awaitingResponse && t.responseBreached).length,
+                critical: tickets.filter(t => t.priority === 'Critical').length
+            };
+        }
+
+        function isUrgentQueue(counts) {
+            return Boolean(counts.overdue || counts.aged || counts.late || counts.critical);
+        }
+
+        function triggerAutoQueueEmails() {
+            const reports = collectEmailReports();
+            if (reports.some(r => isEmail(r.manager.email) && isUrgentQueue(queueAlertCounts(r.open)))) {
+                openEmailDrawer(undefined, true);
+            }
+        }
+
+        function openEmailDrawer(preselectManager, prepareUrgent = false) {
+            if (state.isSample) return showToast('Upload a ticket CSV to prepare manager drafts.', 'info');
+            if (!state.settings.managerMap.length) {
+                showToast('Add managers and assign support groups to prepare drafts.', 'info');
+                openManagerMapDrawer();
+                return;
+            }
+            state.emailReports = collectEmailReports();
+            if (!state.emailReports.length) {
+                showToast('Assign owners to the support groups in this CSV.', 'info');
+                openManagerMapDrawer();
+                return;
+            }
+            state.emailBatch.clear();
+            state.emailCcChoices.clear();
+            document.getElementById('email-auto-on-upload').checked = state.settings.autoEmailOnUpload;
+            document.getElementById('email-type-select').value = 'status';
+            document.getElementById('email-include-tickets').checked = true;
+            const select = document.getElementById('email-manager-select');
+            select.replaceChildren(...state.emailReports.map(r => new Option(r.manager.manager, r.manager.manager)));
+            if (prepareUrgent) {
+                state.emailReports.filter(r => isEmail(r.manager.email) && isUrgentQueue(queueAlertCounts(r.open)))
+                    .forEach(r => state.emailBatch.add(r.manager.manager));
+            }
+            const preferred = preselectManager || [...state.emailBatch][0] || document.getElementById('filter-manager').value;
+            if ([...select.options].some(opt => opt.value === preferred)) select.value = preferred;
+            document.getElementById('email-drawer').classList.remove('hidden');
+            onEmailConfigChange();
+        }
+
+        function closeEmailDrawer() {
+            document.getElementById('email-drawer').classList.add('hidden');
+        }
+
+        function onEmailConfigChange() {
+            const type = document.getElementById('email-type-select').value;
+            const select = document.getElementById('email-period-select');
+            const previous = select.value;
+            document.getElementById('email-period-row').classList.toggle('hidden', type === 'status');
+            if (type !== 'status') {
+                const periods = new Map();
+                for (const report of state.emailReports) {
+                    for (const ticket of report.resolved) {
+                        const { key, label } = getStarBucketKeyAndLabel(ticket.resolvedDate, type);
+                        periods.set(key, label);
+                    }
+                }
+                select.replaceChildren(...[...periods].sort(([a], [b]) => b.localeCompare(a))
+                    .map(([key, label]) => new Option(label, key)));
+                if (periods.has(previous)) select.value = previous;
+            }
+            state.emailContext = {
+                type,
+                period: type === 'status' ? '' : select.value,
+                label: type === 'status' ? 'Open queue snapshot' : (select.selectedOptions[0]?.text || 'No resolved tickets')
+            };
+            state.emailSlices = state.emailReports.map(report => {
+                const tickets = type === 'status' ? report.open : report.resolved.filter(ticket =>
+                    getStarBucketKeyAndLabel(ticket.resolvedDate, type).key === state.emailContext.period);
+                return { ...report, tickets, counts: type === 'status' ? queueAlertCounts(tickets) : null };
+            });
+            const scope = document.getElementById('email-scope');
+            scope.textContent = (type === 'status' ? 'Open tickets at ' + formatDateTime(state.snapshotAt) : 'Tickets resolved in ' + state.emailContext.label)
+                + ' · All groups owned by each manager in the loaded CSV. Dashboard filters do not apply.';
+            changeEmailManager();
+        }
+
+        function emailEscalationAddress(report) {
+            const { manager } = report;
+            return isEmail(manager.escalationEmail) && manager.escalationEmail.toLowerCase() !== manager.email.toLowerCase()
+                ? manager.escalationEmail : '';
+        }
+
+        function emailCc(report) {
+            const { manager, counts } = report;
+            const preference = state.emailCcChoices.get(state.emailContext.type + ':' + manager.manager);
+            const enabled = preference ?? (manager.escalateEnabled && counts && isUrgentQueue(counts));
+            return enabled ? emailEscalationAddress(report) : '';
+        }
+
+        function emailReady(report) {
+            return Boolean(!state.isSample && report?.tickets.length && isEmail(report.manager.email));
+        }
+
+        function getPreviewEmailReport() {
+            const name = document.getElementById('email-manager-select').value;
+            return state.emailSlices?.find(report => report.manager.manager === name);
+        }
+
+        function changeEmailManager() {
+            renderEmailRecipientsList();
+            renderEmailPreview(true);
+        }
+
+        function selectAllEmailManagers(selected) {
+            state.emailBatch.clear();
+            if (selected) state.emailSlices.filter(emailReady).forEach(r => state.emailBatch.add(r.manager.manager));
+            renderEmailRecipientsList();
+        }
+
+        function toggleEmailManagerCheck(name, checked) {
+            if (checked) state.emailBatch.add(name);
+            else state.emailBatch.delete(name);
+            renderEmailRecipientsList();
+        }
+
+        function toggleEmailEscalationCheck(name, checked) {
+            state.emailCcChoices.set(state.emailContext.type + ':' + name, checked);
+            renderEmailRecipientsList();
+            if (getPreviewEmailReport()?.manager.manager === name) renderEmailPreview(true);
+        }
+
+        function renderEmailRecipientsList() {
+            const preview = getPreviewEmailReport();
+            const box = document.getElementById('email-recipients-list');
+            box.innerHTML = state.emailSlices.map(report => {
+                const { manager, counts } = report;
+                const name = escapeHtml(manager.manager);
+                const ready = emailReady(report);
+                return `<div class="px-3.5 py-2.5 flex flex-wrap justify-between gap-2 text-xs ${preview === report ? 'bg-brand-50' : ''}">
+                    <label class="flex gap-2 items-start flex-1 min-w-[150px]">
+                        <input type="checkbox" ${ready && state.emailBatch.has(manager.manager) ? 'checked' : ''} ${ready ? '' : 'disabled'} data-name="${name}" onchange="toggleEmailManagerCheck(this.dataset.name, this.checked)">
+                        <span><strong>${name}</strong><br><span class="text-slate-600">${escapeHtml(isEmail(manager.email) ? manager.email : 'Manager email needed')} · ${counts
+                            ? `${report.tickets.length} open · ${counts.overdue} overdue · ${counts.risk} at risk · ${counts.aged} aged`
+                            : `${report.tickets.length} resolved`}</span></span>
+                    </label>
+                    <label class="inline-flex items-start gap-2 text-slate-700" title="${escapeHtml(emailEscalationAddress(report) || 'Add a different escalation email in Group ownership')}">
+                        <input type="checkbox" aria-label="CC escalation contact for ${name}" ${emailCc(report) ? 'checked' : ''} ${emailEscalationAddress(report) && ready ? '' : 'disabled'} data-name="${name}" onchange="toggleEmailEscalationCheck(this.dataset.name, this.checked)">
+                        Escalation CC
+                    </label>
+                </div>`;
+            }).join('');
+            const count = state.emailSlices.filter(r => emailReady(r) && state.emailBatch.has(r.manager.manager)).length;
+            const button = document.getElementById('btn-batch-eml');
+            button.disabled = !count;
+            button.querySelector('span').textContent = count ? `Download Batch (${count}) · .zip` : 'Download Batch (.zip)';
+        }
+
+        function buildManagerEmailPayload(report, includeTickets) {
+            const { manager, tickets, counts } = report;
+            const { type, label } = state.emailContext;
+            const current = type === 'status';
+            const cc = emailCc(report);
+            const urgent = counts && isUrgentQueue(counts);
+            const subject = (cc ? '[Escalation] ' : urgent ? '[Action required] ' : '') +
+                (current ? 'Open queue SLA update' : 'Queue performance · ' + label) + ' — ' + manager.manager;
+            const summary = current
+                ? `Snapshot reviewed ${formatDateTime(state.snapshotAt)}. ${tickets.length} open · ${counts.overdue} overdue · ${counts.risk} at risk · ${counts.aged} aged (>${state.settings.agedDays} days) · ${counts.late} late first responses · ${counts.critical} P1 open.`
+                : `Tickets resolved in ${label}. ${tickets.length} resolved · resolution SLA target ${TGT()}%.`;
+            const action = urgent
+                ? 'Please confirm the ticket owner, next action and ETA for the urgent cases. Flag any blocker that needs escalation.'
+                : current ? 'Please review upcoming deadlines and update any cases that need follow-up.'
+                : 'Please review missed targets and confirm the corrective actions for the next service review.';
+            const number = stat => stat.evaluable ? `${stat.pct.toFixed(1)}% (n=${stat.evaluable})` : 'No measured outcomes';
+            const rows = new Map();
+            for (const t of tickets) {
+                if (!rows.has(t.group)) rows.set(t.group, []);
+                rows.get(t.group).push(t);
+            }
+            const totals = [...rows].sort(([a], [b]) => a.localeCompare(b)).map(([group, list]) => {
+                if (current) {
+                    const alerts = queueAlertCounts(list);
+                    return [group, list.length, alerts.overdue, alerts.risk, alerts.aged, alerts.late];
+                }
+                const resolution = slaStats(list);
+                return [group, list.length, number(resolution), resolution.breached, number(respStats(list))];
+            });
+            const groupHeaders = current ? ['Group', 'Open', 'Overdue', 'At risk', 'Aged', 'Late response']
+                : ['Group', 'Resolved', 'Resolution SLA', 'Breaches', 'Response SLA'];
+            const details = includeTickets ? tickets.filter(t => current
+                ? t.priority === 'Critical' || t.slaState === 'Overdue' || t.slaState === 'At Risk' ||
+                    t.agingDays > state.settings.agedDays || (t.awaitingResponse && t.responseBreached)
+                : t.isBreached)
+                .sort((a, b) => PRIORITY_ORDER.indexOf(a.priority) - PRIORITY_ORDER.indexOf(b.priority) ||
+                    (a.hoursLeft ?? Infinity) - (b.hoursLeft ?? Infinity) || b.agingDays - a.agingDays) : [];
+            const detailRows = details.slice(0, 15).map(t => [
+                t.id, t.subject, t.group, t.technician, t.priority, t.slaState,
+                current ? (t.agingDays > state.settings.agedDays ? Math.floor(t.agingDays) + 'd old' : '') +
+                    (t.awaitingResponse && t.responseBreached ? ' Late response' : '') : ''
+            ]);
+            const detailHeaders = ['Ticket', 'Subject', 'Group', 'Assignee', 'Priority', 'Resolution SLA', 'Other flags'];
+            const table = (headers, rows) => `<table style="border-collapse:collapse;margin:10px 0 16px"><thead><tr>${headers.map(h => `<th scope="col" style="background:#e9f2ff;border:1px solid #cbd5e1;padding:6px;text-align:left">${escapeHtml(h)}</th>`).join('')}</tr></thead>
+                <tbody>${rows.map(row => `<tr>${row.map(cell => `<td style="border:1px solid #cbd5e1;padding:6px">${escapeHtml(cell)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+            const greeting = 'Hi ' + manager.manager + ',';
+            const resolution = current ? '' : `Overall resolution SLA ${number(slaStats(tickets))} · first-response SLA ${number(respStats(tickets))}.`;
+            const displayed = details.length ? `Showing ${detailRows.length} of ${details.length} flagged tickets.` : '';
+            const html = `<div style="font:14px/1.5 Arial,sans-serif;color:#172b4d">
+                <p>${escapeHtml(greeting)}</p><p>${escapeHtml(summary)}</p>
+                ${resolution ? `<p>${escapeHtml(resolution)}</p>` : ''}
+                <p><strong>Next action</strong><br>${escapeHtml(action)}</p>
+                ${table(groupHeaders, totals)}
+                ${displayed ? `<p>${escapeHtml(displayed)}</p>${table(detailHeaders, detailRows)}` : ''}
+                <p>IT Service Management Reporting</p></div>`;
+            const text = [greeting, summary, resolution, action, [groupHeaders, ...totals].map(row => row.join(' | ')).join('\n'),
+                displayed, ...detailRows.map(row => row.join(' | ')), 'IT Service Management Reporting'].filter(Boolean).join('\n\n');
+            return { to: manager.email, cc, subject, text, html };
+        }
+
+        function renderEmailPreview(resetSubject = false) {
+            const report = getPreviewEmailReport();
+            const ready = emailReady(report);
+            const p = report && buildManagerEmailPayload(report, document.getElementById('email-include-tickets').checked);
+            const subject = document.getElementById('email-subject-input');
+            if (resetSubject) subject.value = p?.subject || '';
+            document.getElementById('email-to-input').textContent = p?.to || 'Manager email needed';
+            document.getElementById('email-cc-input').textContent = p?.cc || 'None';
+            document.getElementById('email-queue-count-pill').textContent = report ? report.tickets.length + ' tickets' : '';
+            document.getElementById('email-preview-box').innerHTML = report?.tickets.length
+                ? p.html : '<p>No tickets for this manager in the selected report.</p>';
+            for (const id of ['btn-email-copy', 'btn-email-mailto', 'btn-email-single']) {
+                document.getElementById(id).disabled = !ready;
+            }
+        }
+
+        function getSingleEmailDraft() {
+            const report = getPreviewEmailReport();
+            if (!emailReady(report)) return null;
+            const payload = buildManagerEmailPayload(report, document.getElementById('email-include-tickets').checked);
+            payload.subject = document.getElementById('email-subject-input').value.trim() || payload.subject;
+            return payload;
+        }
+
+        function copyManagerEmailText() {
+            const draft = getSingleEmailDraft();
+            if (draft) copyToClipboard(draft.text, 'Draft body copied');
+        }
+
+        function launchManagerMailto() {
+            const draft = getSingleEmailDraft();
+            if (!draft) return;
+            const body = draft.text.replace(/\r?\n/g, '\r\n');
+            const url = `mailto:${encodeURIComponent(draft.to)}?subject=${encodeURIComponent(draft.subject)}&body=${encodeURIComponent(body)}` +
+                (draft.cc ? '&cc=' + encodeURIComponent(draft.cc) : '');
+            if (url.length > 1900) return showToast('This draft is too long for Mail App. Download the .eml to keep the full report.', 'info');
+            window.location.href = url;
+        }
+
+        function emailBase64(value) {
+            const bytes = new TextEncoder().encode(value);
+            let binary = '';
+            for (let start = 0; start < bytes.length; start += 8192) {
+                binary += String.fromCharCode(...bytes.subarray(start, start + 8192));
+            }
+            return btoa(binary);
+        }
+
+        function createEmlString(draft) {
+            const safeSubject = draft.subject.replace(/[\r\n\u0000-\u001f]+/g, ' ').trim();
+            const words = [];
+            let chunk = '';
+            for (const ch of safeSubject) {
+                if (new TextEncoder().encode(chunk + ch).length > 42) {
+                    words.push(chunk);
+                    chunk = '';
+                }
+                chunk += ch;
+            }
+            if (chunk) words.push(chunk);
+            const encodedSubject = words.map(word => '=?UTF-8?B?' + emailBase64(word) + '?=').join('\r\n ');
+            const body = emailBase64('<!doctype html><html lang="en"><meta charset="utf-8"><body>' + draft.html + '</body></html>');
+            return [`To: ${draft.to}`, draft.cc && `Cc: ${draft.cc}`, `Subject: ${encodedSubject}`, 'X-Unsent: 1',
+                'MIME-Version: 1.0', 'Content-Type: text/html; charset=UTF-8', 'Content-Transfer-Encoding: base64']
+                .filter(Boolean).join('\r\n') + '\r\n\r\n' + body.match(/.{1,76}/g).join('\r\n') + '\r\n';
+        }
+
+        function downloadManagerEml() {
+            const draft = getSingleEmailDraft();
+            if (draft) downloadTextFile('Queue_Draft.eml', createEmlString(draft), 'message/rfc822');
+        }
+
+        async function downloadBatchManagerEmls() {
+            if (state.isSample) return;
+            const selected = state.emailSlices.filter(r => state.emailBatch.has(r.manager.manager) && emailReady(r));
+            if (!selected.length) return;
+            const includeTickets = document.getElementById('email-include-tickets').checked;
+            const zip = new JSZip();
+            selected.forEach((report, index) => {
+                const name = report.manager.manager.replace(/[^a-z0-9]+/gi, '_').slice(0, 70);
+                zip.file(`${index + 1}_Queue_Draft_${name}.eml`, createEmlString(buildManagerEmailPayload(report, includeTickets)));
+            });
+            try {
+                const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE' });
+                downloadBlob('Queue_Drafts.zip', blob);
+                showToast(`Downloaded ${selected.length} drafts in one ZIP`, 'success');
+            } catch (error) {
+                showToast('Could not create the draft ZIP. Try downloading individual drafts.', 'error');
+            }
+        }
+
         window.addEventListener('DOMContentLoaded', () => {
             loadSettings();
+            buildUiThemeMenu();
+            applyUiTheme(state.settings.uiTheme, false);
             buildThemeMenu();
             applyChartTheme(state.settings.chartTheme, false);
+            buildItsmMenus();
             setupDragAndDrop();
             loadSampleData();
             syncStickyOffsets();

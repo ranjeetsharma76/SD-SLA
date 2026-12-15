@@ -5,7 +5,7 @@
 //   - Inter / Plus Jakarta Sans self-hosted as base64 woff2 (no Google Fonts call)
 //   - Content-Security-Policy that blocks all network access (ticket data cannot leave the browser)
 // Usage: npm run build   ->  dist/SD-SLA-Suite.html
-import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import path from 'node:path';
@@ -24,10 +24,10 @@ if (!src.includes(MARK)) throw new Error('Build marker missing in src/index.html
 if (/<script[^>]+src=|<link[^>]+href="https?:/i.test(src)) throw new Error('src/index.html must not reference external scripts/styles (CDN). Remove them.');
 
 // 1) Tailwind (compiled, purged, minified)
-const twOut = r('dist/.tailwind.css');
 mkdirSync(r('dist'), { recursive: true });
-execFileSync(process.execPath, [nm('tailwindcss/lib/cli.js'), '-c', r('tailwind.config.cjs'), '-i', r('src/input.css'), '-o', twOut, '--minify'], { stdio: 'pipe' });
-const tailwindCss = read(twOut);
+const tailwindCss = execFileSync(process.execPath, [
+    nm('tailwindcss/lib/cli.js'), '-c', r('tailwind.config.cjs'), '-i', r('src/input.css'), '--minify'
+], { cwd: ROOT, encoding: 'utf8', stdio: 'pipe' }).trim();
 
 // 2) Fonts (latin subset, base64)
 const font = (pkgName, family, weight) => {
@@ -65,6 +65,7 @@ return{createIcons:createIcons,icons:I}})();`;
 const libs = [
     [`Chart.js ${pkg('chart.js')} (MIT)`, read(nm('chart.js/dist/chart.umd.js'))],
     [`PapaParse ${pkg('papaparse')} (MIT)`, read(nm('papaparse/papaparse.min.js'))],
+    [`JSZip ${pkg('jszip')} (MIT)`, read(nm('jszip/dist/jszip.min.js'))],
     [`PptxGenJS ${pkg('pptxgenjs')} (MIT, bundles JSZip MIT/GPLv3 dual)`, read(nm('pptxgenjs/dist/pptxgen.bundle.js'))]
 ];
 const safeScript = js => js.replace(/<\/script/gi, '<\\/script');
@@ -84,7 +85,7 @@ const head = `<meta http-equiv="Content-Security-Policy" content="${csp}">
 ${libs.map(([name, js]) => `    <script>/* ${name} */\n${safeScript(js)}\n</script>`).join('\n')}
     <script>${safeScript(lucideLite)}</script>`;
 
-const out = src.replace(MARK, head);
+const out = src.replace(MARK, () => head);
 const outFile = r('dist/SD-SLA-Suite.html');
 writeFileSync(outFile, out);
 const kb = (Buffer.byteLength(out) / 1024).toFixed(0);
