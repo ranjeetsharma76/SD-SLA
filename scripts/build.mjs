@@ -20,8 +20,28 @@ const pkg = name => JSON.parse(read(nm(`${name}/package.json`))).version;
 
 const src = read(r('src/index.html'));
 const MARK = '<!-- @@BUILD_HEAD@@ -->';
+const MOD_MARK = '<!-- @@BUILD_MODULES@@ -->';
 if (!src.includes(MARK)) throw new Error('Build marker missing in src/index.html');
+if (!src.includes(MOD_MARK)) throw new Error('Module build marker missing in src/index.html');
 if (/<script[^>]+src=|<link[^>]+href="https?:/i.test(src)) throw new Error('src/index.html must not reference external scripts/styles (CDN). Remove them.');
+
+const MODULE_FILES = [
+    'src/modules/sanitizeAndAggregate.js',
+    'src/modules/dataWorker.js',
+    'src/modules/chartBoundary.js',
+    'src/modules/ticketDrilldown.js',
+    'src/modules/standupReportView.js',
+    'src/modules/escalationHierarchy.js',
+    'src/modules/escalationSnapshot.js',
+    'src/modules/escalationView.js',
+    'src/modules/findingsEngine.js',
+    'src/modules/leadershipBriefView.js',
+    'src/modules/scorecardChartsView.js',
+    'src/modules/orgPerformanceView.js',
+    'src/modules/starPerformersView.js'
+];
+const modules = MODULE_FILES.map(rel => [rel, read(r(rel))]);
+const allSourceForIcons = [src, ...modules.map(([, code]) => code)].join('\n');
 
 // 1) Tailwind (compiled, purged, minified)
 mkdirSync(r('dist'), { recursive: true });
@@ -38,12 +58,12 @@ const font = (pkgName, family, weight) => {
 const fontCss = [400, 500, 600, 700].map(w => font('inter', 'Inter', w)).join('') +
     [500, 600, 700, 800].map(w => font('plus-jakarta-sans', 'Plus Jakarta Sans', w)).join('');
 
-// 3) Lucide: only icons referenced in the page
+// 3) Lucide: only icons referenced in the page and modules
 const lucide = require('lucide');
 const toPascal = n => n.split('-').map(x => x.charAt(0).toUpperCase() + x.slice(1)).join('');
 const used = new Set();
-for (const m of src.matchAll(/data-lucide="([a-z0-9-]+)"/g)) used.add(m[1]);
-for (const m of src.matchAll(/\bicon:\s*'([a-z0-9-]+)'/g)) used.add(m[1]);
+for (const m of allSourceForIcons.matchAll(/data-lucide="([a-z0-9-]+)"/g)) used.add(m[1]);
+for (const m of allSourceForIcons.matchAll(/\bicon:\s*'([a-z0-9-]+)'/g)) used.add(m[1]);
 const iconSubset = {};
 const missing = [];
 for (const name of used) {
@@ -85,11 +105,15 @@ const head = `<meta http-equiv="Content-Security-Policy" content="${csp}">
 ${libs.map(([name, js]) => `    <script>/* ${name} */\n${safeScript(js)}\n</script>`).join('\n')}
     <script>${safeScript(lucideLite)}</script>`;
 
-const out = src.replace(MARK, () => head);
+const moduleScripts = modules.map(([rel, js]) => `    <script>/* Module: ${rel} */\n${safeScript(js)}\n    </script>`).join('\n');
+
+const out = src
+    .replace(MARK, () => head)
+    .replace(MOD_MARK, () => moduleScripts);
 const outFile = r('dist/Indozuki-ServicePulse.html');
 writeFileSync(outFile, out);
 const kb = (Buffer.byteLength(out) / 1024).toFixed(0);
-console.log(`Built ${path.relative(ROOT, outFile)}  (${kb} KB, ${Object.keys(iconSubset).length} icons, Tailwind ${(tailwindCss.length / 1024).toFixed(0)} KB)`);
+console.log(`Built ${path.relative(ROOT, outFile)}  (${kb} KB, ${Object.keys(iconSubset).length} icons, ${modules.length} modules, Tailwind ${(tailwindCss.length / 1024).toFixed(0)} KB)`);
 if (process.argv.includes('--check')) {
     const ext = out.match(/(src|href)=["']https?:\/\/[^"']+/gi) || [];
     if (ext.length) { console.error('External references found:', ext); process.exit(1); }

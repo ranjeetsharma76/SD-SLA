@@ -1,6 +1,6 @@
 /** Tailwind is compiled at build time (never the CDN in production). */
 module.exports = {
-  content: ['./src/index.html'],
+  content: ['./src/index.html', './src/modules/**/*.js'],
   theme: {
     extend: {
       fontFamily: {
@@ -8,8 +8,17 @@ module.exports = {
         sans: ['Inter', 'system-ui', 'sans-serif']
       },
       colors: {
-        navy: { 800: '#253858', 900: '#172B4D', 950: '#091E42' },
-        brand: { 50: '#E9F2FF', 100: '#CCE0FF', 400: '#579DFF', 500: '#1D7AFC', 600: '#0C66E4', 700: '#0055CC' }
+        navy: { 800: '#1E293B', 900: '#0F172A', 950: '#090E1A' },
+        brand: {
+          50: '#F0FDFA',
+          100: '#CCFBF1',
+          200: '#99F6E4',
+          400: '#2DD4BF',
+          500: '#14B8A6',
+          600: '#0D9488',
+          700: '#0F766E',
+          800: '#115E59'
+        }
       }
     }
   }
