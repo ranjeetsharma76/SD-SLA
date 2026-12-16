@@ -1,4 +1,4 @@
-# Third-party components bundled into dist/SD-SLA-Suite.html
+# Third-party components bundled into dist/Indozuki-ServicePulse.html
 
 | Component | Version | License |
 |---|---|---|

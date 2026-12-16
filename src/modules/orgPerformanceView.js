@@ -288,7 +288,7 @@
         const scopeLabel = cfg.scopeType === 'all' ? 'All Tickets'
             : cfg.scopeType === 'l1' ? 'Helpdesk L1'
             : `${cfg.scopeType.toUpperCase()}: ${cfg.scopeValue || '—'}`;
-        ctx.fillText(`${metricLabel} — ${scopeLabel} (${totalCount.toLocaleString()} tickets)`, 18, 28);
+        ctx.fillText(`${metricLabel} — ${scopeLabel} (${totalCount.toLocaleString()} tickets)`, 18, 28, canvas.width - 36);
 
         ctx.fillStyle = '#64748B';
         ctx.font = '11px Inter, sans-serif';
@@ -328,7 +328,9 @@
         const a = document.createElement('a');
         a.href = url;
         a.download = `Heatmap_${cfg.metric}_${cfg.scopeType}.png`;
+        document.body.appendChild(a);
         a.click();
+        document.body.removeChild(a);
     }
 
     function renderHeatmapWidget(hostId, stateKey, tickets, opts) {
@@ -461,9 +463,10 @@
         if (options.insightId) {
             const insightEl = document.getElementById(options.insightId);
             if (insightEl) {
+                const safeScope = esc(scopeDesc);
                 const msg = maxVal > 0
-                    ? `Peak ${cfg.metric === 'breaches' ? 'breach' : 'arrival'} window for ${scopeDesc}: <strong>${peakInfo.dayLabel} ${String(peakInfo.hour).padStart(2, '0')}:00–${String(peakInfo.hour).padStart(2, '0')}:59</strong> (${peakInfo.val} ticket${peakInfo.val === 1 ? '' : 's'}).`
-                    : `No ${cfg.metric === 'breaches' ? 'SLA breaches' : 'ticket arrivals'} recorded for ${scopeDesc} in the active date window.`;
+                    ? `Peak ${cfg.metric === 'breaches' ? 'breach' : 'arrival'} window for ${safeScope}: <strong>${peakInfo.dayLabel} ${String(peakInfo.hour).padStart(2, '0')}:00–${String(peakInfo.hour).padStart(2, '0')}:59</strong> (${peakInfo.val} ticket${peakInfo.val === 1 ? '' : 's'}).`
+                    : `No ${cfg.metric === 'breaches' ? 'SLA breaches' : 'ticket arrivals'} recorded for ${safeScope} in the active date window.`;
                 insightEl.innerHTML = `<div class="rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-xs text-slate-700">${msg}</div>`;
             }
         }
@@ -493,6 +496,7 @@
                     slaJudged: 0,
                     slaBreached: 0,
                     reopened: 0,
+                    openReopened: 0,
                     mttrs: []
                 };
                 (d.managers || []).forEach(m => (m.queues || []).forEach(q => map[d.name].queues.add(q)));
@@ -514,6 +518,7 @@
                         slaJudged: 0,
                         slaBreached: 0,
                         reopened: 0,
+                        openReopened: 0,
                         mttrs: []
                     };
                 });
@@ -541,6 +546,7 @@
                     slaJudged: 0,
                     slaBreached: 0,
                     reopened: 0,
+                    openReopened: 0,
                     mttrs: []
                 };
             }
@@ -569,7 +575,10 @@
                 b.slaJudged += 1;
                 b.slaBreached += 1;
             }
-            if (t.isReopened || Number(t.reopenCount) > 0) b.reopened += 1;
+            if (t.isReopened || Number(t.reopenCount) > 0) {
+                b.reopened += 1;
+                if (!closed) b.openReopened += 1;
+            }
         });
 
         const medFn = typeof median === 'function' ? median : (arr) => {
@@ -579,27 +588,43 @@
             return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
         };
 
-        return Object.values(map).map(b => ({
-            name: b.name,
-            domainName: b.domainName,
-            headName: b.headName,
-            headEmail: b.headEmail,
-            email: b.email,
-            managerCount: b.managerCount,
-            queueCount: b.queues.size,
-            queues: Array.from(b.queues),
-            tickets: b.tickets,
-            volume: b.tickets.length,
-            resolved: b.resolved,
-            open: b.open,
-            overdue: b.overdue,
-            slaMet: b.slaMet,
-            slaJudged: b.slaJudged,
-            slaBreached: b.slaBreached,
-            slaPct: b.slaJudged > 0 ? (b.slaMet / b.slaJudged) * 100 : null,
-            p50Mttr: medFn(b.mttrs),
-            reopenPct: b.tickets.length > 0 ? (b.reopened / b.tickets.length) * 100 : 0
-        }));
+        return Object.values(map).map(b => {
+            const everResolved = b.resolved + b.openReopened;
+            return {
+                name: b.name,
+                domainName: b.domainName,
+                headName: b.headName,
+                headEmail: b.headEmail,
+                email: b.email,
+                managerCount: b.managerCount,
+                queueCount: b.queues.size,
+                queues: Array.from(b.queues),
+                tickets: b.tickets,
+                volume: b.tickets.length,
+                resolved: b.resolved,
+                open: b.open,
+                overdue: b.overdue,
+                slaMet: b.slaMet,
+                slaJudged: b.slaJudged,
+                slaBreached: b.slaBreached,
+                slaPct: b.slaJudged > 0 ? (b.slaMet / b.slaJudged) * 100 : null,
+                p50Mttr: medFn(b.mttrs),
+                reopenPct: everResolved > 0 ? (b.reopened / everResolved) * 100 : 0
+            };
+        });
+    }
+
+    function getCachedOrgBuckets(tickets, mode) {
+        const domSig = (typeof state !== 'undefined' && state.settings && Array.isArray(state.settings.domains))
+            ? state.settings.domains.length : 0;
+        const c = orgPerfState._bucketCache || (orgPerfState._bucketCache = {});
+        const hit = c[mode];
+        if (hit && hit.ticketsRef === tickets && hit.len === (tickets ? tickets.length : 0) && hit.domSig === domSig) {
+            return hit.rows;
+        }
+        const rows = aggregateOrgBuckets(tickets, mode);
+        c[mode] = { ticketsRef: tickets, len: tickets ? tickets.length : 0, domSig, rows };
+        return rows;
     }
 
     function sortOrgRows(rows, key, dir) {
@@ -608,8 +633,13 @@
             if (key === 'name' || key === 'domainName') {
                 return String(a[key] || '').localeCompare(String(b[key] || '')) * sign;
             }
-            const av = a[key] == null ? -1 : Number(a[key]);
-            const bv = b[key] == null ? -1 : Number(b[key]);
+            const aNull = a[key] == null || Number.isNaN(Number(a[key]));
+            const bNull = b[key] == null || Number.isNaN(Number(b[key]));
+            if (aNull && bNull) return b.volume - a.volume;
+            if (aNull) return 1;
+            if (bNull) return -1;
+            const av = Number(a[key]);
+            const bv = Number(b[key]);
             if (av === bv) return b.volume - a.volume;
             return (av - bv) * sign;
         });
@@ -618,7 +648,7 @@
     function slaSemanticTone(pct, target) {
         if (pct == null || Number.isNaN(pct)) return { badge: 'bg-slate-100 text-slate-600 border-slate-200', text: 'text-slate-600', label: 'No SLA Data' };
         if (pct >= target) return { badge: 'bg-teal-50 text-teal-800 border-teal-200', text: 'text-teal-700', label: 'On Target' };
-        if (pct >= Math.max(70, target - 10)) return { badge: 'bg-amber-50 text-amber-800 border-amber-200', text: 'text-amber-700', label: 'At Risk' };
+        if (pct >= Math.max(50, target - 5)) return { badge: 'bg-amber-50 text-amber-800 border-amber-200', text: 'text-amber-700', label: 'At Risk' };
         return { badge: 'bg-rose-50 text-rose-800 border-rose-200', text: 'text-rose-700', label: 'Breached' };
     }
 
@@ -632,9 +662,10 @@
 
     function drillDomainToFunctional(domainName) {
         const domSel = document.getElementById('filter-domain');
-        if (domSel) {
+        if (domSel && [...domSel.options].some(o => o.value === domainName)) {
             domSel.value = domainName;
-            if (typeof applyFilters === 'function') applyFilters();
+            if (typeof onDomainFilterChange === 'function') onDomainFilterChange();
+            else if (typeof applyFilters === 'function') applyFilters();
         }
         setOrgPerfMode('functional');
     }
@@ -671,8 +702,8 @@
         const host = document.getElementById('orgperf-panel-domain');
         if (!host) return;
         const tickets = (typeof state !== 'undefined' && state.filteredTickets) || [];
-        const target = Number((typeof state !== 'undefined' && state.settings && state.settings.slaTarget) || 95);
-        const rows = sortOrgRows(aggregateOrgBuckets(tickets, 'domain'), orgPerfState.domainSortKey, orgPerfState.domainSortDir);
+        const target = Number((typeof state !== 'undefined' && state.settings && (state.settings.complianceTarget ?? state.settings.slaTarget)) || 95);
+        const rows = sortOrgRows(getCachedOrgBuckets(tickets, 'domain'), orgPerfState.domainSortKey, orgPerfState.domainSortDir);
 
         rows.forEach((r, idx) => {
             orgPerfTicketCache[`dom:${idx}`] = {
@@ -714,7 +745,7 @@
                         </div>
                     </div>
                     <div class="flex items-center justify-between gap-2 pt-1 text-[11px]">
-                        <button type="button" onclick="drillDomainToFunctional('${esc(r.name)}')" class="font-bold text-brand-700 hover:underline">Filter Domain Teams →</button>
+                        <button type="button" data-dom="${esc(r.name)}" onclick="drillDomainToFunctional(this.dataset.dom)" class="font-bold text-brand-700 hover:underline">Filter Domain Teams →</button>
                         <button type="button" onclick="inspectOrgPerfBucket('dom:${idx}')" class="font-semibold text-slate-500 hover:text-navy-900">Inspect</button>
                     </div>
                 </div>
@@ -782,8 +813,8 @@
         const host = document.getElementById('orgperf-panel-manager');
         if (!host) return;
         const tickets = (typeof state !== 'undefined' && state.filteredTickets) || [];
-        const target = Number((typeof state !== 'undefined' && state.settings && state.settings.slaTarget) || 95);
-        const rows = sortOrgRows(aggregateOrgBuckets(tickets, 'manager'), orgPerfState.managerSortKey, orgPerfState.managerSortDir);
+        const target = Number((typeof state !== 'undefined' && state.settings && (state.settings.complianceTarget ?? state.settings.slaTarget)) || 95);
+        const rows = sortOrgRows(getCachedOrgBuckets(tickets, 'manager'), orgPerfState.managerSortKey, orgPerfState.managerSortDir);
 
         rows.forEach((r, idx) => {
             orgPerfTicketCache[`mgr:${idx}`] = {
@@ -827,7 +858,7 @@
                     </div>
                     <div class="flex items-center justify-between gap-2 pt-1 text-[11px]">
                         <button type="button" onclick="inspectOrgPerfBucket('mgr-open:${idx}')" class="font-bold text-brand-700 hover:underline">Inspect Open →</button>
-                        ${isMapped ? `<button type="button" onclick="jumpManagerToEscalation('${esc(r.name)}')" class="font-semibold text-rose-700 hover:underline">Compose Alert</button>` : '<span class="text-slate-400">Map in Alerts</span>'}
+                        ${isMapped && r.name !== 'Ownership conflict' ? `<button type="button" data-mgr="${esc(r.name)}" onclick="jumpManagerToEscalation(this.dataset.mgr)" class="font-semibold text-rose-700 hover:underline">Compose Alert</button>` : '<span class="text-slate-400">Map in Alerts</span>'}
                     </div>
                 </div>
             `;
@@ -853,7 +884,7 @@
                     <td class="py-2.5 px-3 text-right"><span class="px-2 py-0.5 rounded-md text-xs font-bold border ${tone.badge}">${r.slaPct == null ? '—' : `${r.slaPct.toFixed(1)}%`}</span></td>
                     <td class="py-2.5 px-3 text-right text-slate-600">${r.p50Mttr != null ? `${r.p50Mttr.toFixed(1)}h` : '—'}</td>
                     <td class="py-2.5 px-3 text-right">
-                        ${isMapped ? `<button type="button" onclick="jumpManagerToEscalation('${esc(r.name)}')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 whitespace-nowrap">Escalation Brief</button>` : '<span class="text-[11px] text-slate-400">—</span>'}
+                        ${isMapped && r.name !== 'Ownership conflict' ? `<button type="button" data-mgr="${esc(r.name)}" onclick="jumpManagerToEscalation(this.dataset.mgr)" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 whitespace-nowrap">Escalation Brief</button>` : '<span class="text-[11px] text-slate-400">—</span>'}
                     </td>
                 </tr>
             `;

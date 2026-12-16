@@ -4,7 +4,7 @@
 //   - Only the Lucide icons the page uses (tree-shaken)
 //   - Inter / Plus Jakarta Sans self-hosted as base64 woff2 (no Google Fonts call)
 //   - Content-Security-Policy that blocks all network access (ticket data cannot leave the browser)
-// Usage: npm run build   ->  dist/SD-SLA-Suite.html
+// Usage: npm run build   ->  dist/Indozuki-ServicePulse.html
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';

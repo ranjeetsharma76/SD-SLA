@@ -119,8 +119,13 @@
                         onHover: (e, els) => { if (e?.native?.target) e.native.target.style.cursor = els.length ? 'pointer' : 'default'; },
                         onClick: (e, els) => {
                             if (!els.length || typeof inspectTicketsByCategory !== 'function') return;
-                            const cat = data.pareto.labels[els[0].index];
-                            if (cat) inspectTicketsByCategory(cat, true);
+                            const idx = els[0].index;
+                            const cat = data.pareto.labels[idx];
+                            if (cat && cat.startsWith('Other (') && Array.isArray(data.pareto.otherCategories) && data.pareto.otherCategories.length) {
+                                inspectTicketsByCategory(data.pareto.otherCategories, true, cat);
+                            } else if (cat) {
+                                inspectTicketsByCategory(cat, true);
+                            }
                         },
                         plugins: {
                             refLines: { lines: [{ axis: 'y', value: 80, label: '80% line', color: PALETTE.muted }] },
@@ -278,7 +283,7 @@
             });
 
             if (typeof renderHeatmapWidget === 'function') {
-                renderHeatmapWidget('leadtrends-heatmap-host', 'leadtrends', tickets, { insightId: 'insight-leadtrends-heatmap' });
+                renderHeatmapWidget('leadtrends-heatmap-host', 'leadtrends', state.filteredTickets, { insightId: 'insight-leadtrends-heatmap' });
             }
         }, 'Scorecard & Charts could not render for the current selection');
     }

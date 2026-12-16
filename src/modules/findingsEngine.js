@@ -9,6 +9,7 @@
     function generateLeadershipFindings(tickets, opts) {
         const agg = root.scorecardAggregator || (typeof require === 'function' ? require('./sanitizeAndAggregate.js') : null);
         const target = Number.isFinite(Number(opts?.targetPct)) ? Number(opts.targetPct) : 95;
+        const reopenTgt = Number.isFinite(Number(opts?.reopenTarget)) ? Number(opts.reopenTarget) : 5;
         const list = (Array.isArray(tickets) ? tickets : []).map(t => agg ? agg.sanitizeTicketForScorecard(t) : t).filter(Boolean);
 
         if (!list.length) {
@@ -34,7 +35,8 @@
         const incCount = list.filter(x => agg ? agg.isIncidentType(x.reqType) : x.reqType.toLowerCase().includes('inc')).length;
         const incPct = agg ? agg.safeDivPct(incCount, total) : 0;
         const reopened = list.filter(x => x.reopenCount > 0).length;
-        const reopenPct = agg ? agg.safeDivPct(reopened, total) : 0;
+        const everResolved = list.filter(x => x.isClosed || x.reopenCount > 0).length;
+        const reopenPct = agg ? agg.safeDivPct(reopened, everResolved) : 0;
 
         const catBreach = Object.create(null);
         list.filter(x => x.isBreached).forEach(x => {
@@ -63,8 +65,8 @@
                 ? `first-reply SLA is ${respS.pct.toFixed(1)}%.`
                 : 'first-reply SLA is N/A (0 tracked).';
             findings.push({
-                pill: slaS.pct >= target ? 'Positive Trend' : slaS.pct >= target - 7 ? 'Needs Attention' : 'Critical Risk',
-                tone: slaS.pct >= target ? 'good' : slaS.pct >= target - 7 ? 'warn' : 'risk',
+                pill: slaS.pct >= target ? 'Positive Trend' : slaS.pct >= target - 5 ? 'Needs Attention' : 'Critical Risk',
+                tone: slaS.pct >= target ? 'good' : slaS.pct >= target - 5 ? 'warn' : 'risk',
                 text: `On-time resolution is ${slaS.pct.toFixed(1)}% (${diff >= 0 ? '+' : ''}${diff.toFixed(1)} pts vs. ${target}% goal) — ${slaS.breached} late out of ${slaS.evaluable} measured tickets; ${respNote}`
             });
         }
@@ -119,20 +121,20 @@
 
         // Card 5: Urgent (P1) SLA & Reopened Tickets (strictly guard 0 P1 tickets!)
         if (critSub.length === 0 || critSla.evaluable === 0) {
-            const reopenWarn = reopenPct > 8;
+            const reopenWarn = reopenPct > reopenTgt;
             findings.push({
                 pill: reopenWarn ? 'Needs Attention' : 'No Data / N/A',
                 tone: reopenWarn ? 'warn' : 'neutral',
                 text: critSub.length === 0
-                    ? `No Critical (P1) tickets in this filter (P1 SLA: N/A). Reopened tickets are ${reopenPct.toFixed(1)}% (${reopened} of ${total}).`
+                    ? `No Critical (P1) tickets in this filter (P1 SLA: N/A). Reopened tickets are ${reopenPct.toFixed(1)}% (${reopened} of ${everResolved} resolved).`
                     : `${critSub.length} Critical (P1) tickets have no final SLA result yet (N/A). Reopened tickets are ${reopenPct.toFixed(1)}% (${reopened}).`
             });
         } else {
-            const isRisk = critSla.pct < 90 || reopenPct > 8;
+            const isRisk = critSla.pct < 90 || reopenPct > reopenTgt;
             findings.push({
                 pill: isRisk ? 'Critical Risk' : 'Positive Trend',
                 tone: isRisk ? 'risk' : 'good',
-                text: `Critical (P1) on-time SLA is ${critSla.pct.toFixed(1)}% (${critSla.met}/${critSla.evaluable} tickets), and ${reopenPct.toFixed(1)}% of all tickets (${reopened}) were reopened.`
+                text: `Critical (P1) on-time SLA is ${critSla.pct.toFixed(1)}% (${critSla.met}/${critSla.evaluable} tickets), and ${reopenPct.toFixed(1)}% of resolved tickets (${reopened}) were reopened.`
             });
         }
 
@@ -156,12 +158,15 @@
 
         const total = t.length;
 
+        const agedCut = Number.isFinite(Number(state.settings?.agedDays)) && Number(state.settings.agedDays) > 0 ? Number(state.settings.agedDays) : 15;
+        const reopenTgt = Number.isFinite(Number(state.settings?.reopenTarget)) ? Number(state.settings.reopenTarget) : 5;
+
         // --- 1. LEADERSHIP FINDINGS ---
-        state.findingsCache.leadership = generateLeadershipFindings(t, { targetPct: tgt });
+        state.findingsCache.leadership = generateLeadershipFindings(t, { targetPct: tgt, reopenTarget: reopenTgt });
 
         // --- 2. INTERNAL SERVICE DESK FINDINGS ---
         const openT = t.filter(x => !x.isClosed);
-        const aged15 = openT.filter(x => x.agingDays > 15).length;
+        const aged15 = openT.filter(x => x.agingDays > agedCut).length;
         const respArr = t.filter(x => x.responseHours !== null && Number.isFinite(x.responseHours)).map(x => x.responseHours);
         const avgResp = respArr.length ? respArr.reduce((a, b) => a + b, 0) / respArr.length : null;
         const closedT = t.filter(x => x.isClosed);
@@ -195,7 +200,7 @@
                 : {
                     pill: aged15 > 5 ? 'Critical Risk' : aged15 > 0 ? 'Action Needed' : 'Positive Trend',
                     tone: aged15 > 5 ? 'risk' : aged15 > 0 ? 'warn' : 'good',
-                    text: `${aged15} of ${openT.length} open tickets (${agg.safeDivPct(aged15, openT.length).toFixed(0)}%) are aged >15 days and require immediate backlog triage.`
+                    text: `${aged15} of ${openT.length} open tickets (${agg.safeDivPct(aged15, openT.length).toFixed(0)}%) are aged >${agedCut} days and require immediate backlog triage.`
                 },
             datedCount === 0
                 ? { pill: 'No Data / N/A', tone: 'neutral', text: 'No valid creation timestamps available to identify peak hourly arrival windows.' }
@@ -341,7 +346,8 @@
             if (x.slaState === 'Overdue') grpRisk[x.group].od++; else grpRisk[x.group].ar++;
         });
         const worstGrp = Object.entries(grpRisk).sort((a, b) => (b[1].od * 2 + b[1].ar) - (a[1].od * 2 + a[1].ar))[0];
-        const closedBr = t.filter(x => x.isClosed && x.isBreached && x.overrunPct !== null);
+        const closedBreachedAll = t.filter(x => x.isClosed && x.isBreached);
+        const closedBr = closedBreachedAll.filter(x => x.overrunPct !== null);
         const severeBr = closedBr.filter(x => x.overrunPct >= 100).length;
         const medOverrun = agg.safePercentile(closedBr.map(x => x.overrunPct), 50);
 
@@ -381,11 +387,13 @@
             closedT.length === 0
                 ? { pill: 'No Data / N/A', tone: 'neutral', text: 'No resolved tickets in this filter to assess historical SLA breach overrun severity.' }
                 : {
-                    pill: severeBr > 0 ? 'Action Needed' : 'Positive Trend',
-                    tone: severeBr > 0 ? 'warn' : 'good',
+                    pill: (severeBr > 0 || closedBreachedAll.length > 0) ? (severeBr > 0 ? 'Action Needed' : 'Needs Attention') : 'Positive Trend',
+                    tone: severeBr > 0 ? 'warn' : closedBreachedAll.length > 0 ? 'warn' : 'good',
                     text: closedBr.length && medOverrun !== null
                         ? `Resolved breaches overran their SLA by a median ${medOverrun.toFixed(0)}%; ${severeBr} of ${closedBr.length} took more than double the target time.`
-                        : `Zero resolved tickets breached SLA across ${closedT.length} closed tickets in this view.`
+                        : closedBreachedAll.length > 0
+                            ? `${closedBreachedAll.length} resolved ticket(s) breached SLA without DueBy clock overrun timestamps.`
+                            : `Zero resolved tickets breached SLA across ${closedT.length} closed tickets in this view.`
                 }
         ];
     }

@@ -264,9 +264,11 @@
     }
 
     function buildQueueHealthMap() {
-        const tickets = (typeof state !== 'undefined' && Array.isArray(state.normalizedTickets))
-            ? state.normalizedTickets.filter(t => !t.excluded)
-            : [];
+        const tickets = (typeof state !== 'undefined' && Array.isArray(state.filteredTickets) && (state.filteredTickets.length || (state.period && state.dimTickets)))
+            ? state.filteredTickets.filter(t => !t.excluded)
+            : ((typeof state !== 'undefined' && Array.isArray(state.normalizedTickets))
+                ? state.normalizedTickets.filter(t => !t.excluded)
+                : []);
         const byQueue = new Map();
         for (const t of tickets) {
             const k = normKey(t.group);
@@ -371,9 +373,9 @@
         const out = [];
         const checkEmail = typeof isEmail === 'function'
             ? isEmail
-            : v => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(v || ''));
+            : v => /^[^\s\u0000-\u001f@]+@[^\s\u0000-\u001f@]+\.[^\s\u0000-\u001f@]+$/.test(String(v || ''));
         (list || []).forEach(e => {
-            const s = String(e || '').trim();
+            const s = String(e || '').replace(/[\r\n\u0000-\u001f]+/g, '').trim();
             const k = s.toLowerCase();
             if (s && checkEmail(s) && !seen.has(k)) {
                 seen.add(k);
@@ -408,9 +410,9 @@
         } else if (!isPeriodic) {
             status = (c.p1Overdue >= rules.minP1Overdue || c.overdue >= rules.minOverdue || (s.evaluable >= 3 && s.pct < rules.minSlaPct) || c.aged >= rules.minAged)
                 ? 'Critical'
-                : (c.overdue > 0 || c.risk > 0 || c.aged > 0) ? 'Attention' : 'Healthy';
+                : (c.overdue > 0 || c.risk > 0 || c.aged > 0 || c.late > 0) ? 'Attention' : 'Healthy';
         } else {
-            status = (s.evaluable && s.pct < rules.minSlaPct) ? 'Critical'
+            status = (s.evaluable >= 3 && s.pct < rules.minSlaPct) ? 'Critical'
                 : (s.evaluable && s.pct < tgt) ? 'Attention' : 'Healthy';
         }
         return {
@@ -451,11 +453,16 @@
         let open = [];
         let resolved = [];
         let health = tree.health;
+        let resolvedDomainObj = null;
+        let resolvedManagerObj = null;
+        let managerAutoCcAllowed = true;
         let breakdownHeading = '';
         let breakdownColHeader = '';
         let breakdownRows = [];
         let notifyKey = '';
         let fileSlug = 'Report';
+
+        const inToList = (email, list) => list.some(x => x.toLowerCase() === email.toLowerCase());
 
         if (lvl === 'all') {
             title = `All Domains Executive Rollup (${tree.totalDomains} Domain${tree.totalDomains === 1 ? '' : 's'})`;
@@ -465,7 +472,7 @@
             const heads = uniqueEmails(tree.domains.map(d => d.domain.domainHeadEmail || d.managers[0]?.manager.escalationEmail));
             const mgrEmails = uniqueEmails(tree.domains.flatMap(d => d.managers.map(m => m.manager.email)));
             toList = heads.length ? heads : mgrEmails;
-            ccStandbyList = heads.length ? mgrEmails.filter(e => !toList.includes(e)) : [];
+            ccStandbyList = heads.length ? mgrEmails.filter(e => !inToList(e, toList)) : [];
             ccDisplayName = 'All Domain Managers';
             open = tree.open;
             resolved = tree.resolved;
@@ -485,6 +492,7 @@
             const dNode = tree.domains.find(d => d.domain.id === resolvedScope.domainId) || tree.domains[0];
             if (!dNode) return null;
             resolvedScope.domainId = dNode.domain.id;
+            resolvedDomainObj = dNode.domain;
             title = `${dNode.domain.name} Domain Rollup`;
             scopeBadge = 'DOMAIN LEVEL ROLLUP';
             domainName = `${dNode.domain.name} · ${dNode.totalManagers} Manager${dNode.totalManagers === 1 ? '' : 's'} · ${dNode.totalQueues} Queue${dNode.totalQueues === 1 ? '' : 's'}`;
@@ -492,7 +500,7 @@
             const headEmail = uniqueEmails([dNode.domain.domainHeadEmail, ...dNode.managers.map(m => m.manager.escalationEmail)]);
             const mgrEmails = uniqueEmails(dNode.managers.map(m => m.manager.email));
             toList = headEmail.length ? [headEmail[0]] : mgrEmails;
-            ccStandbyList = mgrEmails.filter(e => !toList.includes(e));
+            ccStandbyList = mgrEmails.filter(e => !inToList(e, toList));
             ccDisplayName = `${dNode.domain.name} Managers (${ccStandbyList.length})`;
             open = dNode.open;
             resolved = dNode.resolved;
@@ -534,12 +542,15 @@
             resolvedScope.domainId = dNode.domain.id;
             resolvedScope.managerId = mNode.manager.id;
             resolvedScope.queueName = qNode.queue;
+            resolvedDomainObj = dNode.domain;
+            resolvedManagerObj = mNode.manager;
+            managerAutoCcAllowed = mNode.manager.escalateEnabled !== false;
             title = `${qNode.queue} — Single Queue Report`;
             scopeBadge = 'SINGLE QUEUE DRILL-DOWN';
             domainName = `${dNode.domain.name} › ${mNode.manager.manager}`;
             greetingName = mNode.manager.manager;
             toList = uniqueEmails([mNode.manager.email]);
-            const escEmail = uniqueEmails([mNode.manager.escalationEmail, dNode.domain.domainHeadEmail]).filter(e => !toList.includes(e));
+            const escEmail = uniqueEmails([mNode.manager.escalationEmail, dNode.domain.domainHeadEmail]).filter(e => !inToList(e, toList));
             ccStandbyList = escEmail.slice(0, 1);
             ccDisplayName = mNode.manager.escalationManager || dNode.domain.domainHeadName || ccStandbyList[0] || '';
             open = qNode.open;
@@ -573,12 +584,15 @@
             resolvedScope.level = 'manager';
             resolvedScope.domainId = dNode.domain.id;
             resolvedScope.managerId = mNode.manager.id;
+            resolvedDomainObj = dNode.domain;
+            resolvedManagerObj = mNode.manager;
+            managerAutoCcAllowed = mNode.manager.escalateEnabled !== false;
             title = `${mNode.manager.manager} (${mNode.queues.length} Queue${mNode.queues.length === 1 ? '' : 's'})`;
             scopeBadge = mNode.queues.length > 1 ? 'MANAGER · MULTI-QUEUE SNAPSHOT' : 'MANAGER QUEUE SNAPSHOT';
             domainName = `${dNode.domain.name} Domain`;
             greetingName = mNode.manager.manager;
             toList = uniqueEmails([mNode.manager.email]);
-            const escEmail = uniqueEmails([mNode.manager.escalationEmail, dNode.domain.domainHeadEmail]).filter(e => !toList.includes(e));
+            const escEmail = uniqueEmails([mNode.manager.escalationEmail, dNode.domain.domainHeadEmail]).filter(e => !inToList(e, toList));
             ccStandbyList = escEmail.slice(0, 1);
             ccDisplayName = mNode.manager.escalationManager || dNode.domain.domainHeadName || ccStandbyList[0] || '';
             open = mNode.open;
@@ -591,19 +605,43 @@
             fileSlug = `Manager_${mNode.manager.manager}`;
         }
 
-        // Determine CC active state (auto-CC on Domain/All rollup or Critical/Escalation, overridable by manual toggle)
+        const tickets = sliceTicketsForContext(open, resolved, ctx);
+
+        // Recompute period-scoped health when viewing historical periodic reports
+        let effectiveHealth = health;
+        if (isPeriodic) {
+            const pSla = typeof slaStats === 'function' ? slaStats(tickets) : { evaluable: 0, breached: 0, met: 0, pct: 100 };
+            const rules = getRules();
+            const tgt = typeof TGT === 'function' ? TGT() : 95;
+            const pReasons = [];
+            if (pSla.evaluable >= 3 && pSla.pct < rules.minSlaPct) {
+                pReasons.push(`Period SLA ${pSla.pct.toFixed(1)}% (<${rules.minSlaPct}%)`);
+            }
+            const pLevel = health.level === 'no_queues' ? 'no_queues'
+                : pReasons.length ? 'critical'
+                : (pSla.evaluable > 0 && pSla.pct < tgt) ? 'attention'
+                : 'healthy';
+            effectiveHealth = {
+                level: pLevel,
+                reasons: pReasons,
+                counts: { overdue: 0, risk: 0, aged: 0, late: 0, critical: 0, p1Overdue: 0 },
+                sla: pSla
+            };
+        }
+
+        // Determine CC active state (auto-CC on Domain/All rollup or Critical/Escalation, respecting escalateEnabled)
         const ccKey = `${mode}:${resolvedScope.level}:${resolvedScope.domainId}:${resolvedScope.managerId}:${normKey(resolvedScope.queueName)}`;
         const manualCc = ccChoiceMap && ccChoiceMap.get(ccKey);
         const autoCc = resolvedScope.level === 'domain' || resolvedScope.level === 'all'
             ? ccStandbyList.length > 0
-            : (mode === 'escalation' || (mode === 'status' && health.level === 'critical'));
+            : (managerAutoCcAllowed && (mode === 'escalation' || (mode === 'status' && effectiveHealth.level === 'critical')));
         const ccEnabled = manualCc !== undefined ? manualCc : autoCc;
         ccList = ccEnabled ? ccStandbyList : [];
 
-        const tickets = sliceTicketsForContext(open, resolved, ctx);
-
         return {
             scope: resolvedScope,
+            domain: resolvedDomainObj,
+            manager: resolvedManagerObj,
             ccKey,
             title,
             scopeBadge,
@@ -620,7 +658,7 @@
             open,
             resolved,
             tickets,
-            health,
+            health: effectiveHealth,
             isPeriodic,
             breakdownHeading,
             breakdownColHeader,

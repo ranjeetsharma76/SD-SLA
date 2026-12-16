@@ -35,23 +35,24 @@
             state.settings
         );
         const tgt = kpi.targetPct;
+        const reopenTgt = Number.isFinite(Number(state.settings?.reopenTarget)) ? Number(state.settings.reopenTarget) : 5;
 
         const slaValColor = kpi.slaPct === null
             ? 'text-slate-500'
-            : kpi.slaPct >= tgt ? 'text-brand-600' : kpi.slaPct >= tgt - 7 ? 'text-amber-600' : 'text-rose-600';
+            : kpi.slaPct >= tgt ? 'text-brand-600' : kpi.slaPct >= tgt - 5 ? 'text-amber-600' : 'text-rose-600';
         const slaAccent = kpi.slaPct === null
             ? 'border-t-slate-300'
-            : kpi.slaPct >= tgt ? 'border-t-brand-600' : kpi.slaPct >= tgt - 7 ? 'border-t-amber-500' : 'border-t-rose-600';
+            : kpi.slaPct >= tgt ? 'border-t-brand-600' : kpi.slaPct >= tgt - 5 ? 'border-t-amber-500' : 'border-t-rose-600';
 
         const respValColor = kpi.respPct === null
             ? 'text-slate-500'
-            : kpi.respPct >= tgt ? 'text-brand-600' : kpi.respPct >= tgt - 7 ? 'text-amber-600' : 'text-rose-600';
+            : kpi.respPct >= tgt ? 'text-brand-600' : kpi.respPct >= tgt - 5 ? 'text-amber-600' : 'text-rose-600';
         const respAccent = kpi.respPct === null
             ? 'border-t-slate-300'
-            : kpi.respPct >= tgt ? 'border-t-brand-600' : kpi.respPct >= tgt - 7 ? 'border-t-amber-500' : 'border-t-rose-600';
+            : kpi.respPct >= tgt ? 'border-t-brand-600' : kpi.respPct >= tgt - 5 ? 'border-t-amber-500' : 'border-t-rose-600';
 
         const openAccent = kpi.openBreached > 0 ? 'border-t-rose-600' : kpi.openAtRisk > 0 ? 'border-t-amber-500' : 'border-t-brand-600';
-        const closedAccent = kpi.closedTotal === 0 ? 'border-t-slate-300' : kpi.closedBreachedPct > (100 - tgt) ? 'border-t-amber-500' : 'border-t-brand-600';
+        const closedAccent = kpi.closedTotal === 0 ? 'border-t-slate-300' : kpi.closedBreachedPct > (100 - tgt) * 2 ? 'border-t-rose-600' : kpi.closedBreachedPct > (100 - tgt) ? 'border-t-amber-500' : 'border-t-brand-600';
 
         const cards = [
             // 1. Total Ticket Volume (Issues vs Service Requests)
@@ -100,9 +101,9 @@
                             <span class="text-brand-700 font-semibold">${kpi.openWithinSla.toLocaleString()} Within SLA</span>
                         </div>
                         <div class="text-[11px] text-slate-500 tabular-nums">
-                            <span>${kpi.openAged30.toLocaleString()} older than 30d</span>
+                            <span>${kpi.openAged30.toLocaleString()} older than ${kpi.agedDays || 15}d</span>
                             <span class="mx-1 text-slate-300">·</span>
-                            <span class="${kpi.openAtRisk > 0 ? 'text-amber-700 font-semibold' : ''}">${kpi.openAtRisk.toLocaleString()} at risk</span>
+                            <span class="${kpi.openAtRisk > 0 ? 'text-amber-700 font-semibold' : ''}">${kpi.openAtRisk.toLocaleString()} at risk</span>${kpi.openUnknown > 0 ? `<span class="mx-1 text-slate-300">·</span><span class="text-slate-400">${kpi.openUnknown.toLocaleString()} unmeasured</span>` : ''}
                         </div>
                     </div>`,
                 footerHtml: formatBaselineFooter(kpi.deltas.openBacklog, kpi.hasPriorBaseline)
@@ -127,7 +128,7 @@
                             <span class="text-brand-700 font-semibold">${kpi.closedMet.toLocaleString()} Met SLA (${kpi.closedMetPct.toFixed(0)}%)</span>
                         </div>
                         <div class="flex items-center justify-between text-[11px] tabular-nums">
-                            <span class="${kpi.closedBreached > 0 ? 'text-rose-600 font-semibold' : 'text-slate-500'}">${kpi.closedBreached.toLocaleString()} Breached (${kpi.closedBreachedPct.toFixed(0)}%)</span>
+                            <span class="${kpi.closedBreached > 0 ? 'text-rose-600 font-semibold' : 'text-slate-500'}">${kpi.closedBreached.toLocaleString()} Breached (${kpi.closedBreachedPct.toFixed(0)}%)</span>${kpi.closedUnknown > 0 ? `<span class="text-slate-400">${kpi.closedUnknown.toLocaleString()} unmeasured</span>` : ''}
                         </div>
                     </div>`,
                 footerHtml: formatBaselineFooter(kpi.deltas.closedResolved, kpi.hasPriorBaseline)
@@ -179,7 +180,7 @@
                 label: 'Fix Time & Reopens',
                 icon: 'clock',
                 iconCls: 'bg-brand-50 text-brand-700',
-                accent: kpi.reopenPct > 8 ? 'border-t-amber-500' : 'border-t-brand-600',
+                accent: kpi.reopenPct > reopenTgt ? 'border-t-amber-500' : 'border-t-brand-600',
                 value: kpi.p50 !== null ? `${kpi.p50.toFixed(1)}h` : 'N/A',
                 valCls: kpi.p50 !== null ? 'text-navy-900' : 'text-slate-500',
                 click: "inspectTicketsByPreset('reopened')",
@@ -187,10 +188,10 @@
                 bodyHtml: `
                     <div class="mt-2 space-y-1 text-[11px] tabular-nums">
                         <div class="text-slate-600">
-                            ${kpi.p90 !== null ? `Typical (P50) · Slowest 10%: <strong class="text-navy-900">${kpi.p90.toFixed(1)}h</strong>` : 'No closed tickets yet'}
+                            ${kpi.p90 !== null ? `Typical (P50) · Slowest 10%: <strong class="text-navy-900">${kpi.p90.toFixed(1)}h</strong>` : (kpi.closedTotal > 0 ? 'No valid resolution timestamps' : 'No closed tickets yet')}
                         </div>
-                        <div class="${kpi.reopenPct > 8 ? 'text-rose-600 font-semibold' : 'text-slate-500'}">
-                            Reopened: <strong class="${kpi.reopenPct > 8 ? 'text-rose-600' : 'text-navy-900'}">${kpi.reopenPct.toFixed(1)}%</strong> (${kpi.reopenedCount.toLocaleString()} tickets)
+                        <div class="${kpi.reopenPct > reopenTgt ? 'text-rose-600 font-semibold' : 'text-slate-500'}">
+                            Reopened: <strong class="${kpi.reopenPct > reopenTgt ? 'text-rose-600' : 'text-navy-900'}">${kpi.reopenPct.toFixed(1)}%</strong> (${kpi.reopenedCount.toLocaleString()} of ${kpi.everResolvedCount.toLocaleString()} resolved)
                         </div>
                     </div>`,
                 footerHtml: formatBaselineFooter(kpi.deltas.mttrP50, kpi.hasPriorBaseline)
@@ -214,7 +215,7 @@
 
     function buildBreachGroupsFromTickets(tickets) {
         const list = tickets || [];
-        const totalBreaches = list.filter(t => t.isBreached).length;
+        const totalBreaches = list.filter(t => t.slaCounted && t.isBreached).length;
         const map = {};
         list.forEach(t => {
             const g = t.group || 'Unassigned';
@@ -236,14 +237,14 @@
             r.total += 1;
             if (t.slaCounted) {
                 r.evaluable += 1;
-                if (t.isBreached) r.breached += 1;
-            }
-            if (t.isBreached) {
-                if (!t.isClosed) r.openOverdue += 1;
-                r.breachedTickets.push(t);
-                if (r.prioBreach[t.priority] !== undefined) r.prioBreach[t.priority] += 1;
-                const c = t.category || 'Uncategorized';
-                r.catMap[c] = (r.catMap[c] || 0) + 1;
+                if (t.isBreached) {
+                    r.breached += 1;
+                    if (!t.isClosed) r.openOverdue += 1;
+                    r.breachedTickets.push(t);
+                    if (r.prioBreach[t.priority] !== undefined) r.prioBreach[t.priority] += 1;
+                    const c = t.category || 'Uncategorized';
+                    r.catMap[c] = (r.catMap[c] || 0) + 1;
+                }
             }
             if (t.isClosed && t.resolutionHours !== null && t.resolutionHours !== undefined) r.mttrs.push(t.resolutionHours);
         });
@@ -256,7 +257,7 @@
                 sharePct: totalBreaches ? (r.breached / totalBreaches) * 100 : 0,
                 topCats: Object.entries(r.catMap).sort((a, b) => b[1] - a[1]).slice(0, 4)
             }))
-            .sort((a, b) => b.breached - a.breached || b.openOverdue - a.openOverdue);
+            .sort((a, b) => b.breached - a.breached || a.slaPct - b.slaPct || b.openOverdue - a.openOverdue);
     }
 
     function renderSharedTeamBreachAccordion(hostId, scopedTickets, opts) {
@@ -268,11 +269,9 @@
         const selectedTeamName = isSingleTeam ? state.selectedGroups[0] : '';
         const limit = options.limit || state.topBreachLimit || 5;
 
-        const all = (tickets === state.filteredTickets && typeof getTopBreachTeamData === 'function')
-            ? getTopBreachTeamData()
-            : buildBreachGroupsFromTickets(tickets);
-        const top = isSingleTeam ? all : all.slice(0, limit);
-        const totalBreaches = tickets.filter(t => t.isBreached).length;
+        const all = buildBreachGroupsFromTickets(tickets);
+        const top = isSingleTeam ? all.filter(g => g.name === selectedTeamName) : all.slice(0, limit);
+        const totalBreaches = tickets.filter(t => t.slaCounted && t.isBreached).length;
         const topBreachSum = top.reduce((s, g) => s + g.breached, 0);
         const anyExpanded = top.some(g => isSingleTeam || state.expandedBreachTeams[g.name]);
 
@@ -335,7 +334,7 @@
                             </div>
                             <div class="flex items-center gap-4 text-right shrink-0 tabular-nums">
                                 <div><div class="text-sm font-extrabold text-rose-600">${g.breached}</div><div class="text-[10px] text-slate-400 uppercase font-semibold">Breaches</div></div>
-                                <div><div class="text-sm font-bold ${g.slaPct >= TGT() ? 'text-brand-600' : g.slaPct >= TGT() - 7 ? 'text-amber-600' : 'text-rose-600'}">${g.slaPct.toFixed(1)}%</div><div class="text-[10px] text-slate-400 uppercase font-semibold">SLA %</div></div>
+                                <div><div class="text-sm font-bold ${g.slaPct >= TGT() ? 'text-brand-600' : g.slaPct >= TGT() - 5 ? 'text-amber-600' : 'text-rose-600'}">${g.slaPct.toFixed(1)}%</div><div class="text-[10px] text-slate-400 uppercase font-semibold">SLA %</div></div>
                                 <div class="hidden sm:block"><div class="text-sm font-bold text-navy-900">${g.avgMttr.toFixed(1)}h</div><div class="text-[10px] text-slate-400 uppercase font-semibold">Avg MTTR</div></div>
                                 <div class="w-7 h-7 rounded-lg bg-slate-100 flex items-center justify-center text-slate-500">
                                     ${open ? '<i data-lucide="chevron-down" class="w-4 h-4"></i>' : '<i data-lucide="chevron-right" class="w-4 h-4"></i>'}
@@ -407,6 +406,7 @@
         renderSharedTeamBreachAccordion('lead-top-breach-teams', state.filteredTickets, {});
     }
 
+    root.buildBreachGroupsFromTickets = buildBreachGroupsFromTickets;
     root.renderLeadershipKpiGrid = renderLeadershipKpiGrid;
     root.renderLeadershipTab = renderLeadershipTab;
     root.renderTopBreachTeams = renderTopBreachTeams;

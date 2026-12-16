@@ -97,6 +97,8 @@
                 managerId: critical[0].manager.id,
                 queueName: ''
             };
+            const modeEl = document.getElementById('esc-report-mode');
+            if (modeEl) modeEl.value = 'escalation';
             switchTab('escalations');
             showToast(`${critical.length} manager queue${critical.length > 1 ? 's' : ''} hit critical escalation status`, 'error');
         }
@@ -218,15 +220,15 @@
 
     // ---- Rules & Threshold Updates ----
     function updateEscRulesFromUI() {
-        const num = (id, fallback) => {
+        const num = (id, fallback, lo = 1, hi = 999) => {
             const v = Number(document.getElementById(id)?.value);
-            return Number.isFinite(v) && v > 0 ? v : fallback;
+            return Number.isFinite(v) && v >= lo ? Math.min(hi, v) : fallback;
         };
         state.settings.escalationRules = {
-            minOverdue: num('esc-rule-overdue', 3),
-            minP1Overdue: num('esc-rule-p1', 1),
-            minSlaPct: num('esc-rule-sla', 85),
-            minAged: num('esc-rule-aged', 3)
+            minOverdue: num('esc-rule-overdue', 3, 1, 500),
+            minP1Overdue: num('esc-rule-p1', 1, 1, 100),
+            minSlaPct: num('esc-rule-sla', 85, 50, 99),
+            minAged: num('esc-rule-aged', 3, 1, 500)
         };
         saveSettings();
         updateWatchBadge();
@@ -669,9 +671,20 @@
         const sc = ensureScopeState();
         const nextLevel = ['all', 'domain', 'manager', 'queue'].includes(level) ? level : 'manager';
         sc.level = nextLevel;
-        if (domainId !== undefined && domainId !== null && domainId !== '') sc.domainId = domainId;
-        if (managerId !== undefined && managerId !== null && managerId !== '') sc.managerId = managerId;
-        if (queueName !== undefined && queueName !== null && queueName !== '') sc.queueName = queueName;
+        if (nextLevel === 'all') {
+            sc.domainId = ''; sc.managerId = ''; sc.queueName = '';
+        } else if (nextLevel === 'domain') {
+            if (domainId) sc.domainId = domainId;
+            sc.managerId = ''; sc.queueName = '';
+        } else if (nextLevel === 'manager') {
+            if (domainId) sc.domainId = domainId;
+            if (managerId) sc.managerId = managerId;
+            sc.queueName = '';
+        } else {
+            if (domainId) sc.domainId = domainId;
+            if (managerId) sc.managerId = managerId;
+            if (queueName) sc.queueName = queueName;
+        }
 
         // Auto-expand the domain if selecting inside it
         if (sc.domainId && nextLevel !== 'all') {
@@ -1264,7 +1277,6 @@
             if (navigator.clipboard && typeof ClipboardItem !== 'undefined') {
                 try {
                     await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
-                    markActiveEscReportEscalated(true);
                     showToast('Copied visual snapshot picture (.png) to clipboard — press Ctrl+V in Gmail, Outlook, or Teams!', 'success');
                     return;
                 } catch (clipErr) {
@@ -1273,7 +1285,6 @@
             }
             const fname = `Indozuki_Snapshot_${report.fileSlug}_${new Date().toISOString().slice(0, 10)}.png`;
             downloadBlob(fname, blob);
-            markActiveEscReportEscalated(true);
             showToast('Clipboard blocked by browser — downloaded crisp Snapshot (.png) instead so you can attach/paste it!', 'info');
         } catch (err) {
             showToast('Could not generate visual snapshot PNG.', 'error');
@@ -1290,7 +1301,6 @@
             if (!blob) throw new Error('Canvas blob failed');
             const fname = `Indozuki_Snapshot_${report.fileSlug}_${new Date().toISOString().slice(0, 10)}.png`;
             downloadBlob(fname, blob);
-            markActiveEscReportEscalated(true);
             showToast(`Downloaded visual snapshot (${fname})`, 'success');
         } catch (err) {
             showToast('Could not export snapshot PNG.', 'error');
@@ -1309,14 +1319,12 @@
                         'text/plain': new Blob([payload.text], { type: 'text/plain' })
                     })
                 ]);
-                markActiveEscReportEscalated(true);
                 showToast('Copied Rich HTML email — press Ctrl+V in Gmail, Outlook Web, or Teams!', 'success');
                 return;
             }
         } catch (e) { /* fall through */ }
         try {
             await navigator.clipboard.writeText(payload.text);
-            markActiveEscReportEscalated(true);
             showToast('Copied formatted text report to clipboard!', 'success');
         } catch (e) {
             downloadEscHtmlFile();
@@ -1329,7 +1337,6 @@
         const { report, payload } = active;
         const doc = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(payload.subject)}</title></head><body style="margin:24px;background:#F1F5F9;font-family:Arial,sans-serif">${payload.html}</body></html>`;
         downloadTextFile(`Indozuki_Report_${report.fileSlug}_${new Date().toISOString().slice(0, 10)}.html`, doc, 'text/html;charset=utf-8');
-        markActiveEscReportEscalated(true);
         showToast('Downloaded standalone HTML report (.html)', 'success');
     }
 
@@ -1343,7 +1350,10 @@
     }
 
     function createEmlString(draft) {
-        const safeSubject = draft.subject.replace(/[\r\n\u0000-\u001f]+/g, ' ').trim();
+        const cleanHeader = v => String(v || '').replace(/[\r\n\u0000-\u001f]+/g, ' ').trim();
+        const safeSubject = cleanHeader(draft.subject) || 'Indozuki ServicePulse Report';
+        const safeTo = cleanHeader(draft.to);
+        const safeCc = cleanHeader(draft.cc);
         const words = [];
         let chunk = '';
         for (const ch of safeSubject) {
@@ -1355,16 +1365,66 @@
         }
         if (chunk) words.push(chunk);
         const encodedSubject = words.map(w => '=?UTF-8?B?' + emailBase64(w) + '?=').join('\r\n ');
-        const body = emailBase64('<!doctype html><html lang="en"><meta charset="utf-8"><body>' + draft.html + '</body></html>');
-        return [
-            `To: ${draft.to || ''}`,
-            draft.cc && `Cc: ${draft.cc}`,
+
+        const wrap76 = b64 => (b64.match(/.{1,76}/g) || ['']).join('\r\n');
+        const chartB64 = (draft.chartImg && String(draft.chartImg).startsWith('data:image/png;base64,'))
+            ? String(draft.chartImg).slice('data:image/png;base64,'.length)
+            : '';
+        const cid = 'servicepulse-chart@indozuki.local';
+        const emailHtml = chartB64
+            ? draft.html.replace(draft.chartImg, `cid:${cid}`)
+            : draft.html;
+        const htmlBody = wrap76(emailBase64('<!doctype html><html lang="en"><meta charset="utf-8"><body>' + emailHtml + '</body></html>'));
+        const textBody = wrap76(emailBase64(draft.text || safeSubject));
+
+        const relBoundary = '=_Rel_ServicePulse_' + Date.now().toString(36);
+        const altBoundary = '=_Alt_ServicePulse_' + Date.now().toString(36);
+
+        const headers = [
+            'From: Indozuki ServicePulse <noreply@servicepulse.local>',
+            `To: ${safeTo}`,
+            safeCc && `Cc: ${safeCc}`,
+            `Date: ${new Date().toUTCString()}`,
             `Subject: ${encodedSubject}`,
             'X-Unsent: 1',
-            'MIME-Version: 1.0',
+            'MIME-Version: 1.0'
+        ].filter(Boolean);
+
+        const altPart = [
+            `Content-Type: multipart/alternative; boundary="${altBoundary}"`,
+            '',
+            `--${altBoundary}`,
+            'Content-Type: text/plain; charset=UTF-8',
+            'Content-Transfer-Encoding: base64',
+            '',
+            textBody,
+            `--${altBoundary}`,
             'Content-Type: text/html; charset=UTF-8',
-            'Content-Transfer-Encoding: base64'
-        ].filter(Boolean).join('\r\n') + '\r\n\r\n' + body.match(/.{1,76}/g).join('\r\n') + '\r\n';
+            'Content-Transfer-Encoding: base64',
+            '',
+            htmlBody,
+            `--${altBoundary}--`
+        ].join('\r\n');
+
+        if (!chartB64) {
+            return headers.join('\r\n') + '\r\n' + altPart + '\r\n';
+        }
+
+        return headers.concat([
+            `Content-Type: multipart/related; type="multipart/alternative"; boundary="${relBoundary}"`,
+            '',
+            `--${relBoundary}`,
+            altPart,
+            `--${relBoundary}`,
+            'Content-Type: image/png; name="queue-health.png"',
+            'Content-Transfer-Encoding: base64',
+            `Content-ID: <${cid}>`,
+            'Content-Disposition: inline; filename="queue-health.png"',
+            '',
+            wrap76(chartB64),
+            `--${relBoundary}--`,
+            ''
+        ]).join('\r\n');
     }
 
     function downloadEscEml() {

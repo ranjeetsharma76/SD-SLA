@@ -1361,7 +1361,8 @@
                                 <th class="py-2.5 px-3 font-semibold text-right">FCR %</th>
                                 <th class="py-2.5 px-3 font-semibold text-right">Reopen %</th>
                                 <th class="py-2.5 px-3 font-semibold text-right">P50 MTTR</th>
-                                <th class="py-2.5 px-3 font-semibold text-right">Score / Action</th>
+                                <th class="py-2.5 px-3 font-semibold text-right">Score</th>
+                                <th class="py-2.5 px-3 font-semibold text-right no-print">Action</th>
                             </tr>
                         </thead>
                         <tbody id="stars-ranked-tbody" class="divide-y divide-slate-100"></tbody>
@@ -2514,7 +2515,7 @@
         function closeSettingsMenu() { const m = document.getElementById('settings-menu'); if (m) m.classList.add('hidden'); }
 
         function axisTitle(text) { return { display: true, text, color: PALETTE.muted, font: { size: 11, weight: '600' }, padding: { top: 6, bottom: 2 } }; }
-        function statusColor(pct) { return pct >= TGT() ? STATUS_COLORS.good : pct >= TGT() - 7 ? STATUS_COLORS.warning : STATUS_COLORS.critical; }
+        function statusColor(pct) { return pct >= TGT() ? STATUS_COLORS.good : pct >= TGT() - 5 ? STATUS_COLORS.warning : STATUS_COLORS.critical; }
         // Stacked segment: 2px surface gap between segments (no outlines)
         function seg(label, data, color, extra) {
             return Object.assign({ label, data, backgroundColor: color, borderColor: PALETTE.surface, borderWidth: 1, borderRadius: 2, borderSkipped: false }, extra || {});
@@ -3773,7 +3774,7 @@
                 const mttrHrs = resolutionHours;
                 const respSlaMet = responseEvaluable ? !responseBreached : null;
                 return {
-                    id, subject, status, priority, reqType, category, group, groupKey, technician, requester, site, system,
+                    _rowIdx: idx, id, subject, status, priority, reqType, category, group, groupKey, technician, requester, site, system,
                     cMs: createdDate ? createdDate.getTime() : null, rMs: resolvedDate ? resolvedDate.getTime() : null, excluded,
                     createdDate, pickupDate, firstRespDate, resolvedDate, updatedDate, dueDate, dueEffective,
                     isClosed, isOnHold, isBreached, responseHours, resolutionHours, agingDays, openAgeHrs, mttrHrs,
@@ -3818,7 +3819,7 @@
             const br = ev.filter(t => t.responseBreached).length;
             return { evaluable: ev.length, breached: br, pct: ev.length ? ((ev.length - br) / ev.length) * 100 : 100 };
         }
-        function slaTone(pct) { return pct >= TGT() ? 'good' : pct >= TGT() - 7 ? 'warn' : 'risk'; }
+        function slaTone(pct) { return pct >= TGT() ? 'good' : pct >= TGT() - 5 ? 'warn' : 'risk'; }
         function fmtDur(h) {
             if (h === null || h === undefined || isNaN(h)) return '—';
             const a = Math.abs(h);
@@ -4400,6 +4401,7 @@
             const sla = slaStats(outcomes), resp = respStats(outcomes);
             const p1 = slaStats(outcomes.filter(t => t.priority === 'Critical'));
             const p2 = slaStats(outcomes.filter(t => t.priority === 'High'));
+            const everResCount = outcomes.filter(t => t.isClosed || t.reopenCount > 0).length;
             return {
                 n: list.length,
                 slaPct: sla.evaluable ? sla.pct : null, slaEval: sla.evaluable, breaches: sla.breached,
@@ -4410,7 +4412,7 @@
                 backlog: backlog.length, aged: backlog.filter(t => t.cMs < agedCutMs).length,
                 p50: mttrs.length ? percentile(mttrs, 50) : null, p90: mttrs.length ? percentile(mttrs, 90) : null,
                 fcrPct: resolved.length ? (resolved.filter(t => t.isFcr).length / resolved.length) * 100 : null,
-                reopenPct: outcomes.length ? (outcomes.filter(t => t.reopenCount > 0).length / outcomes.length) * 100 : null
+                reopenPct: everResCount ? (outcomes.filter(t => t.reopenCount > 0).length / everResCount) * 100 : null
             };
         }
         function shiftedWindow(i) {
@@ -4872,8 +4874,8 @@
             // 6 KPI Cards (2 rows x 3 columns)
             const kpiCards = [
                 { lbl: 'TOTAL VOLUME', val: total.toLocaleString(), sub: `${closed} Closed · ${open} Open`, col: '#172B4D', accent: '#6366F1' },
-                { lbl: 'RESOLUTION SLA %', val: slaS.evaluable ? `${slaS.pct.toFixed(1)}%` : '—', sub: `Target ${TGT()}% · ${slaS.evaluable} judged`, col: slaS.pct >= TGT() ? '#166534' : slaS.pct >= TGT() - 7 ? '#B38600' : '#C9372C', accent: slaS.pct >= TGT() ? '#22A06B' : '#C9372C' },
-                { lbl: 'RESPONSE SLA %', val: respS.evaluable ? `${respS.pct.toFixed(1)}%` : '—', sub: `${respS.breached} late first responses`, col: respS.pct >= TGT() ? '#166534' : respS.pct >= TGT() - 7 ? '#B38600' : '#C9372C', accent: '#0C66E4' },
+                { lbl: 'RESOLUTION SLA %', val: slaS.evaluable ? `${slaS.pct.toFixed(1)}%` : '—', sub: `Target ${TGT()}% · ${slaS.evaluable} judged`, col: slaS.pct >= TGT() ? '#166534' : slaS.pct >= TGT() - 5 ? '#B38600' : '#C9372C', accent: slaS.pct >= TGT() ? '#22A06B' : '#C9372C' },
+                { lbl: 'RESPONSE SLA %', val: respS.evaluable ? `${respS.pct.toFixed(1)}%` : '—', sub: `${respS.breached} late first responses`, col: respS.pct >= TGT() ? '#166534' : respS.pct >= TGT() - 5 ? '#B38600' : '#C9372C', accent: '#0C66E4' },
                 { lbl: 'MEDIAN MTTR (P50)', val: medMttr !== null ? `${medMttr.toFixed(1)}h` : '—', sub: p90Mttr !== null ? `P90: ${p90Mttr.toFixed(1)}h` : 'No measured resolutions', col: '#172B4D', accent: '#14B8A6' },
                 { lbl: 'ACTIVE BACKLOG', val: (state.scorecard ? state.scorecard.cur.backlog : open).toLocaleString(), sub: `${overdueOpen} overdue · ${atRiskOpen} at risk`, col: overdueOpen > 0 ? '#C9372C' : '#172B4D', accent: '#D9A400' },
                 { lbl: 'SLA BREACHES', val: breached.toLocaleString(), sub: `${slaS.evaluable ? ((breached / slaS.evaluable) * 100).toFixed(1) : 0}% of judged tickets`, col: breached > 0 ? '#C9372C' : '#166534', accent: '#E11D48' }
@@ -4933,7 +4935,7 @@
                     ctx.fillStyle = '#C9372C';
                     ctx.font = 'bold 12px Arial, sans-serif';
                     ctx.fillText(`${g.breached} breaches (${g.sharePct.toFixed(0)}%)`, barX + barW + 14, ry + 19);
-                    ctx.fillStyle = g.slaPct >= TGT() ? '#166534' : g.slaPct >= TGT() - 7 ? '#B38600' : '#C9372C';
+                    ctx.fillStyle = g.slaPct >= TGT() ? '#166534' : g.slaPct >= TGT() - 5 ? '#B38600' : '#C9372C';
                     ctx.fillText(`SLA ${g.slaPct.toFixed(1)}%`, W - pad - 96, ry + 19);
                 });
             }
@@ -4983,12 +4985,15 @@
         function renderServiceDeskTab() {
             const tickets = state.filteredTickets;
             const openTickets = tickets.filter(t => !t.isClosed);
-            const aged15 = openTickets.filter(t => t.agingDays > 15).length;
+            const agedDays = Math.max(1, Number(state.settings.agedDays) || 15);
+            const aged15 = openTickets.filter(t => t.agingDays > agedDays).length;
             const respArr = tickets.filter(t => t.responseHours !== null).map(t => t.responseHours);
             const avgResp = respArr.length ? respArr.reduce((a, b) => a + b, 0) / respArr.length : 0;
             const closedTickets = tickets.filter(t => t.isClosed);
+            const everResolvedCount = tickets.filter(t => t.isClosed || t.reopenCount > 0).length;
             const fcrPct = closedTickets.length ? (closedTickets.filter(t => t.isFcr).length / closedTickets.length) * 100 : 0;
-            const reopenPct = tickets.length ? (tickets.filter(t => t.reopenCount > 0).length / tickets.length) * 100 : 0;
+            const reopenPct = everResolvedCount ? (tickets.filter(t => t.reopenCount > 0).length / everResolvedCount) * 100 : 0;
+            const reopenTgt = Number(state.settings.reopenTarget) || 5;
             const totAct = tickets.reduce((s, t) => s + t.activeHours, 0);
             const totHold = tickets.reduce((s, t) => s + t.waitUserHours + t.waitVendorHours, 0);
             const holdPct = (totAct + totHold) > 0 ? (totHold / (totAct + totHold)) * 100 : 0;
@@ -4996,8 +5001,8 @@
             const kpis = [
                 { label: 'Avg First Response', val: respArr.length ? `${avgResp.toFixed(1)}h` : 'N/A', sub: `Across ${respArr.length} tickets`, icon: 'zap', accent: 'border-t-sky-500', iconBg: 'bg-sky-50 text-sky-600' },
                 { label: 'FCR Rate %', val: `${fcrPct.toFixed(1)}%`, sub: 'First contact resolution', icon: 'check-check', accent: 'border-t-emerald-500', iconBg: 'bg-emerald-50 text-emerald-600' },
-                { label: 'Reopen Rate %', val: `${reopenPct.toFixed(1)}%`, valCls: reopenPct > 8 ? 'text-rose-600' : 'text-navy-900', sub: 'Quality control indicator', icon: 'refresh-cw', accent: 'border-t-violet-500', iconBg: 'bg-violet-50 text-violet-600' },
-                { label: 'Stale Open (>15d)', val: aged15, valCls: aged15 > 0 ? 'text-rose-600' : 'text-emerald-600', sub: `Of ${openTickets.length} total open`, icon: 'alert-octagon', accent: 'border-t-rose-500', iconBg: 'bg-rose-50 text-rose-600' },
+                { label: 'Reopen Rate %', val: `${reopenPct.toFixed(1)}%`, valCls: reopenPct > reopenTgt ? 'text-rose-600' : 'text-navy-900', sub: `Target ≤${reopenTgt}% • quality check`, icon: 'refresh-cw', accent: 'border-t-violet-500', iconBg: 'bg-violet-50 text-violet-600' },
+                { label: `Stale Open (>${agedDays}d)`, val: aged15, valCls: aged15 > 0 ? 'text-rose-600' : 'text-emerald-600', sub: `Of ${openTickets.length} total open`, icon: 'alert-octagon', accent: 'border-t-rose-500', iconBg: 'bg-rose-50 text-rose-600' },
                 { label: 'Avg Hold Time %', val: (totAct + totHold) > 0 ? `${holdPct.toFixed(1)}%` : 'N/A', sub: 'Waiting on User / Vendor', icon: 'pause-circle', accent: 'border-t-amber-500', iconBg: 'bg-amber-50 text-amber-600' }
             ];
             document.getElementById('sd-kpi-grid').innerHTML = kpis.map(k => `
@@ -5221,7 +5226,7 @@
             const map = Object.create(null);
             state.filteredTickets.forEach(t => {
                 if (!map[t.group]) {
-                    map[t.group] = { name: t.group, total: 0, resolved: 0, open: 0, breached: 0, evaluable: 0, overdue: 0, atRisk: 0, reopened: 0, mttrs: [], aging: [0, 0, 0, 0, 0], act: 0, usr: 0, vnd: 0 };
+                    map[t.group] = { name: t.group, total: 0, resolved: 0, everResolved: 0, open: 0, breached: 0, evaluable: 0, overdue: 0, atRisk: 0, reopened: 0, mttrs: [], aging: [0, 0, 0, 0, 0], act: 0, usr: 0, vnd: 0 };
                 }
                 const g = map[t.group];
                 g.total++;
@@ -5230,6 +5235,7 @@
                     const b = t.agingDays <= 2 ? 0 : t.agingDays <= 7 ? 1 : t.agingDays <= 15 ? 2 : t.agingDays <= 30 ? 3 : 4;
                     g.aging[b]++;
                 }
+                if (t.isClosed || t.reopenCount > 0) g.everResolved++;
                 if (t.isBreached) g.breached++;
                 if (t.slaCounted) g.evaluable++;
                 if (t.slaState === 'Overdue') g.overdue++;
@@ -5244,20 +5250,20 @@
                 avgMttr: g.mttrs.length ? g.mttrs.reduce((a, b) => a + b, 0) / g.mttrs.length : 0,
                 p50: percentile(g.mttrs, 50),
                 p90: percentile(g.mttrs, 90),
-                reopenPct: g.total ? (g.reopened / g.total) * 100 : 0
+                reopenPct: g.everResolved ? (g.reopened / g.everResolved) * 100 : 0
             }));
         }
 
         function renderFunctionalTab() {
             const teams = getFunctionalTeamStats().sort((a, b) => b.total - a.total);
             document.getElementById('func-cards-grid').innerHTML = teams.map(t => {
-                const barColor = t.slaPct >= TGT() ? 'bg-emerald-500' : t.slaPct >= TGT() - 7 ? 'bg-amber-500' : 'bg-rose-500';
+                const barColor = t.slaPct >= TGT() ? 'bg-emerald-500' : t.slaPct >= TGT() - 5 ? 'bg-amber-500' : 'bg-rose-500';
                 const isSelected = state.selectedGroups.includes(t.name);
                 return `
                 <div data-group="${escapeHtml(t.name)}" onclick="filterByGroup(this.dataset.group)" class="elevated-card rounded-2xl p-4 cursor-pointer ${isSelected ? 'ring-2 ring-brand-500 border-brand-500' : ''}">
                     <div class="flex items-center justify-between gap-1 mb-2">
                         <span class="text-xs font-extrabold text-navy-900 truncate">${escapeHtml(t.name)}</span>
-                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${t.slaPct >= TGT() ? 'bg-emerald-50 text-emerald-700' : t.slaPct >= TGT() - 7 ? 'bg-amber-50 text-amber-700' : 'bg-rose-50 text-rose-700'}">${t.slaPct.toFixed(1)}%</span>
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${t.slaPct >= TGT() ? 'bg-emerald-50 text-emerald-700' : t.slaPct >= TGT() - 5 ? 'bg-amber-50 text-amber-700' : 'bg-rose-50 text-rose-700'}">${t.slaPct.toFixed(1)}%</span>
                     </div>
                     <div class="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden mb-3">
                         <div class="h-full ${barColor} rounded-full" style="width:${Math.min(100, t.slaPct)}%"></div>
@@ -5316,7 +5322,7 @@
                 }
             });
             const worstT = [...chartTeams].sort((a, b) => a.slaPct - b.slaPct)[0];
-            if (worstT) setChartInsight('insight-func-sla', worstT.slaPct < TGT() - 7 ? 'risk' : 'good', `<strong>${escapeHtml(worstT.name)}</strong> has the lowest SLA at <strong>${worstT.slaPct.toFixed(1)}%</strong> (Avg MTTR ${worstT.avgMttr.toFixed(1)}h).`);
+            if (worstT) setChartInsight('insight-func-sla', worstT.slaPct < TGT() - 5 ? 'risk' : 'good', `<strong>${escapeHtml(worstT.name)}</strong> has the lowest SLA at <strong>${worstT.slaPct.toFixed(1)}%</strong> (Avg MTTR ${worstT.avgMttr.toFixed(1)}h).`);
 
             const agLabels = ['0–2d', '3–7d', '8–15d', '15–30d', '30+d'];
             const agColors = AGE_RAMP;
@@ -5389,7 +5395,7 @@
                     <td class="py-2.5 px-3 text-right font-medium tabular-nums">${t.total}</td>
                     <td class="py-2.5 px-3 text-right text-emerald-600 font-medium tabular-nums">${t.resolved}</td>
                     <td class="py-2.5 px-3 text-right tabular-nums"><button type="button" data-grp="${escapeHtml(t.name)}" onclick="inspectTicketsByGroup(this.dataset.grp, 'open')" class="text-amber-700 font-semibold hover:underline" title="Click to inspect open tickets">${t.open}</button></td>
-                    <td class="py-2.5 px-3 text-right"><span class="px-2 py-0.5 rounded-full text-xs font-bold tabular-nums ${t.slaPct >= TGT() ? 'bg-emerald-50 text-emerald-700' : t.slaPct >= TGT() - 7 ? 'bg-amber-50 text-amber-700' : 'bg-rose-50 text-rose-700'}">${t.slaPct.toFixed(1)}%</span></td>
+                    <td class="py-2.5 px-3 text-right"><span class="px-2 py-0.5 rounded-full text-xs font-bold tabular-nums ${t.slaPct >= TGT() ? 'bg-emerald-50 text-emerald-700' : t.slaPct >= TGT() - 5 ? 'bg-amber-50 text-amber-700' : 'bg-rose-50 text-rose-700'}">${t.slaPct.toFixed(1)}%</span></td>
                     <td class="py-2.5 px-3 text-right text-slate-600 tabular-nums">${t.p50.toFixed(1)}h</td>
                     <td class="py-2.5 px-3 text-right text-slate-600 tabular-nums">${t.p90.toFixed(1)}h</td>
                     <td class="py-2.5 px-3 text-right tabular-nums"><button type="button" data-grp="${escapeHtml(t.name)}" onclick="inspectTicketsByGroup(this.dataset.grp, 'breached')" class="text-rose-600 font-semibold hover:underline" title="Click to inspect breached tickets">${t.breached}</button></td>
@@ -5410,7 +5416,7 @@
             tickets.forEach(t => {
                 if (!map[t.technician]) {
                     map[t.technician] = {
-                        name: t.technician, group: t.group, total: 0, cleared: 0, open: 0, breached: 0, evaluable: 0, overdue: 0, atRisk: 0,
+                        name: t.technician, group: t.group, total: 0, cleared: 0, everResolved: 0, open: 0, breached: 0, evaluable: 0, overdue: 0, atRisk: 0,
                         fcr: 0, reopened: 0, mttrs: [], prioCleared: { Critical: 0, High: 0, Medium: 0, Low: 0 }
                     };
                 }
@@ -5421,6 +5427,7 @@
                     m.prioCleared[t.priority] = (m.prioCleared[t.priority] || 0) + 1;
                     if (t.isFcr) m.fcr++;
                 } else m.open++;
+                if (t.isClosed || t.reopenCount > 0) m.everResolved++;
                 if (t.isBreached) m.breached++;
                 if (t.slaCounted) m.evaluable++;
                 if (t.slaState === 'Overdue') m.overdue++;
@@ -5434,7 +5441,7 @@
                 slaPct: m.evaluable ? ((m.evaluable - m.breached) / m.evaluable) * 100 : 100,
                 avgMttr: m.mttrs.length ? m.mttrs.reduce((a, b) => a + b, 0) / m.mttrs.length : 0,
                 fcrPct: m.cleared ? (m.fcr / m.cleared) * 100 : 0,
-                reopenPct: m.total ? (m.reopened / m.total) * 100 : 0,
+                reopenPct: m.everResolved ? (m.reopened / m.everResolved) * 100 : 0,
                 sharePct: (m.cleared / totalClearedAll) * 100
             }));
         }
@@ -5575,7 +5582,7 @@
                     <td class="py-2.5 px-3 text-xs text-slate-500">${escapeHtml(m.group)}</td>
                     <td class="py-2.5 px-3 text-right font-bold text-brand-700 tabular-nums">${m.cleared}</td>
                     <td class="py-2.5 px-3 text-right tabular-nums"><button type="button" data-eng="${escapeHtml(m.name)}" onclick="event.stopPropagation(); inspectTicketsByEngineer(this.dataset.eng, 'open')" class="font-semibold text-amber-700 hover:underline" title="Click to inspect open tickets">${m.open}</button></td>
-                    <td class="py-2.5 px-3 text-right font-bold tabular-nums ${m.slaPct >= TGT() ? 'text-emerald-600' : m.slaPct >= TGT() - 7 ? 'text-amber-600' : 'text-rose-600'}">${m.slaPct.toFixed(1)}%</td>
+                    <td class="py-2.5 px-3 text-right font-bold tabular-nums ${m.slaPct >= TGT() ? 'text-emerald-600' : m.slaPct >= TGT() - 5 ? 'text-amber-600' : 'text-rose-600'}">${m.slaPct.toFixed(1)}%</td>
                     <td class="py-2.5 px-3 text-right text-slate-600">${m.avgMttr.toFixed(1)}h</td>
                     <td class="py-2.5 px-3 text-right text-slate-600">${m.fcrPct.toFixed(0)}%</td>
                     <td class="py-2.5 px-3 text-right text-slate-600">${m.reopenPct.toFixed(1)}%</td>
@@ -6229,32 +6236,35 @@
                 const t = state.filteredTickets;
                 const total = t.length, closed = t.filter(x => x.isClosed).length, open = total - closed;
                 const breached = t.filter(x => x.isBreached).length;
-                const slaPct = slaStats(t).pct;
-                const respPct = respStats(t).pct;
+                const slaInfo = slaStats(t), respInfo = respStats(t);
+                const slaPct = slaInfo.pct;
+                const respPct = respInfo.pct;
                 const mttrs = t.filter(x => x.resolutionHours !== null).map(x => x.resolutionHours);
                 const avgMttr = mttrs.length ? mttrs.reduce((a, b) => a + b, 0) / mttrs.length : 0;
-                const reopenPct = total ? (t.filter(x => x.reopenCount > 0).length / total) * 100 : 0;
+                const p50Mttr = mttrs.length ? percentile(mttrs, 50) : null;
+                const everResolvedPpt = t.filter(x => x.isClosed || x.reopenCount > 0).length;
+                const reopenPct = everResolvedPpt ? (t.filter(x => x.reopenCount > 0).length / everResolvedPpt) * 100 : 0;
 
                 const leadKpis = [
                     { label: 'Total Volume', val: total.toLocaleString(), sub: `${closed} Closed`, accent: '0C66E4' },
-                    { label: 'Resolution SLA', val: `${slaPct.toFixed(1)}%`, sub: `Target: ${TGT()}%`, accent: slaPct >= TGT() ? '22A06B' : 'C9372C', color: slaPct >= TGT() ? '1F845A' : 'C9372C' },
-                    { label: 'Response SLA', val: `${respPct.toFixed(1)}%`, sub: 'First response', accent: respPct >= TGT() ? '22A06B' : 'D9A400' },
-                    { label: 'Avg MTTR', val: `${avgMttr.toFixed(1)}h`, sub: `P50: ${percentile(mttrs, 50).toFixed(1)}h`, accent: '0C66E4' },
+                    { label: 'Resolution SLA', val: slaInfo.evaluable ? `${slaPct.toFixed(1)}%` : 'N/A', sub: slaInfo.evaluable ? `Target: ${TGT()}%` : 'No judged tickets', accent: !slaInfo.evaluable ? '64748B' : slaPct >= TGT() ? '22A06B' : 'C9372C', color: !slaInfo.evaluable ? '475569' : slaPct >= TGT() ? '1F845A' : 'C9372C' },
+                    { label: 'Response SLA', val: respInfo.evaluable ? `${respPct.toFixed(1)}%` : 'N/A', sub: respInfo.evaluable ? 'First response' : 'No response data', accent: !respInfo.evaluable ? '64748B' : respPct >= TGT() ? '22A06B' : 'D9A400' },
+                    { label: 'Median MTTR (P50)', val: p50Mttr !== null ? `${p50Mttr.toFixed(1)}h` : 'N/A', sub: mttrs.length ? `Avg: ${avgMttr.toFixed(1)}h` : 'No resolved durations', accent: '0C66E4' },
                     { label: 'Open Backlog', val: open.toLocaleString(), sub: 'Active Queue', accent: 'D9A400' },
-                    { label: 'SLA Breaches', val: breached.toLocaleString(), sub: `${total ? ((breached / total) * 100).toFixed(1) : 0}% Miss`, accent: 'C9372C', color: 'C9372C' },
+                    { label: 'SLA Breaches', val: breached.toLocaleString(), sub: `${slaInfo.evaluable ? ((breached / slaInfo.evaluable) * 100).toFixed(1) : 0}% of judged`, accent: 'C9372C', color: 'C9372C' },
                 ];
 
                 const funcTeams = getFunctionalTeamStats().sort((a, b) => b.total - a.total);
                 const funcRows = funcTeams.map(g => [
                     g.name, g.total, g.resolved, g.open,
-                    { text: `${g.slaPct.toFixed(1)}%`, bold: true, color: g.slaPct >= TGT() ? '1F845A' : g.slaPct >= TGT() - 7 ? 'B38600' : 'C9372C' },
+                    { text: `${g.slaPct.toFixed(1)}%`, bold: true, color: g.slaPct >= TGT() ? '1F845A' : g.slaPct >= TGT() - 5 ? 'B38600' : 'C9372C' },
                     `${g.p50.toFixed(1)}h`, `${g.p90.toFixed(1)}h`, g.breached, `${g.reopenPct.toFixed(1)}%`
                 ]);
 
                 const memStats = getMemberStats('ALL').sort((a, b) => b.cleared - a.cleared).slice(0, 12);
                 const memRows = memStats.map(m => [
                     m.name, m.group, m.cleared, m.open,
-                    { text: `${m.slaPct.toFixed(1)}%`, bold: true, color: m.slaPct >= TGT() ? '1F845A' : m.slaPct >= TGT() - 7 ? 'B38600' : 'C9372C' },
+                    { text: `${m.slaPct.toFixed(1)}%`, bold: true, color: m.slaPct >= TGT() ? '1F845A' : m.slaPct >= TGT() - 5 ? 'B38600' : 'C9372C' },
                     `${m.avgMttr.toFixed(1)}h`, `${m.fcrPct.toFixed(0)}%`, `${m.sharePct.toFixed(1)}%`
                 ]);
 
@@ -6495,7 +6505,7 @@
             const noResp = openT.filter(x => x.awaitingResponse && x.responseBreached).length;
 
             const kpis = [
-                { label: 'Resolution SLA %', val: `${slaS.pct.toFixed(1)}%`, valCls: slaS.pct >= TGT() ? 'text-emerald-600' : slaS.pct >= TGT() - 7 ? 'text-amber-600' : 'text-rose-600', sub: `${slaS.met} met / ${slaS.evaluable} judged • target ${TGT()}%`, icon: 'shield-check', accent: slaS.pct >= TGT() ? 'border-t-emerald-500' : 'border-t-rose-500', iconBg: 'bg-emerald-50 text-emerald-600' },
+                { label: 'Resolution SLA %', val: `${slaS.pct.toFixed(1)}%`, valCls: slaS.pct >= TGT() ? 'text-emerald-600' : slaS.pct >= TGT() - 5 ? 'text-amber-600' : 'text-rose-600', sub: `${slaS.met} met / ${slaS.evaluable} judged • target ${TGT()}%`, icon: 'shield-check', accent: slaS.pct >= TGT() ? 'border-t-emerald-500' : 'border-t-rose-500', iconBg: 'bg-emerald-50 text-emerald-600' },
                 { label: 'Response SLA %', val: `${respS.pct.toFixed(1)}%`, valCls: respS.pct >= TGT() ? 'text-emerald-600' : 'text-amber-600', sub: `${respS.breached} late of ${respS.evaluable}`, icon: 'zap', accent: 'border-t-sky-500', iconBg: 'bg-sky-50 text-sky-600' },
                 { label: 'Overdue Open', val: overdue, valCls: overdue ? 'text-rose-600' : 'text-emerald-600', sub: `Of ${openT.length} open tickets`, icon: 'siren', accent: 'border-t-rose-500', iconBg: 'bg-rose-50 text-rose-600', f: 'OVERDUE' },
                 { label: 'At Risk', val: atRisk, valCls: atRisk ? 'text-amber-600' : 'text-navy-900', sub: `≥${state.settings.atRiskPct}% of SLA clock used`, icon: 'alarm-clock', accent: 'border-t-amber-500', iconBg: 'bg-amber-50 text-amber-600', f: 'ATRISK' },
@@ -6795,8 +6805,10 @@
         // =====================================================================
         // 14. TICKET DETAIL DRAWER
         // =====================================================================
-        function openTicketDetail(id) {
-            const t = state.normalizedTickets.find(x => x.id === id);
+        function openTicketDetail(id, rowIdx) {
+            const idxNum = (rowIdx !== undefined && rowIdx !== null && rowIdx !== '') ? Number(rowIdx) : NaN;
+            const byIdx = Number.isInteger(idxNum) && state.normalizedTickets[idxNum];
+            const t = (byIdx && byIdx.id === id) ? byIdx : state.normalizedTickets.find(x => x.id === id);
             if (!t) return showToast(`Ticket ${id} not found`, 'error');
             document.getElementById('detail-ticket-id').textContent = t.id;
             const badge = document.getElementById('detail-sla-badge');
@@ -6871,7 +6883,7 @@
         }
         window.addEventListener('resize', syncStickyOffsets);
         window.addEventListener('keydown', e => {
-            if (e.key === 'Escape') { closeTicketDetail(); closeMemberDetail(); toggleMappingDrawer(false); closeEmailDrawer(); closeManagerMapDrawer(); closeExportMenu(); closeThemeMenu(); closeGroupMenu(); closeItsmMenu(); }
+            if (e.key === 'Escape') { closeTicketDetail(); if (typeof closeTicketListDrawer === 'function') closeTicketListDrawer(); closeMemberDetail(); toggleMappingDrawer(false); closeEmailDrawer(); closeManagerMapDrawer(); closeExportMenu(); closeThemeMenu(); closeGroupMenu(); closeItsmMenu(); }
         });
 
         function closeTicketDetail() { document.getElementById('detail-drawer').classList.add('hidden'); }
@@ -7195,57 +7207,32 @@
         // =====================================================================
         // 16. TOP 5 / TOP 10 SLA BREACH TEAMS (BIG PICTURE + COLLAPSIBLE DETAIL)
         // =====================================================================
+        function rerenderActiveBreachAccordion() {
+            if (state.activeTab === 'standup' && typeof renderStandupTab === 'function') {
+                renderStandupTab();
+            } else {
+                renderTopBreachTeams();
+            }
+            lucide.createIcons();
+        }
         function setTopBreachLimit(n) {
             state.topBreachLimit = n;
-            renderTopBreachTeams();
-            lucide.createIcons();
+            rerenderActiveBreachAccordion();
         }
         function toggleBreachTeamRow(grp) {
             state.expandedBreachTeams[grp] = !state.expandedBreachTeams[grp];
-            renderTopBreachTeams();
-            lucide.createIcons();
+            rerenderActiveBreachAccordion();
         }
         function expandCollapseAllBreachTeams(expand) {
             const teams = getTopBreachTeamData().slice(0, state.topBreachLimit);
             teams.forEach(t => { state.expandedBreachTeams[t.name] = expand; });
-            renderTopBreachTeams();
-            lucide.createIcons();
+            rerenderActiveBreachAccordion();
         }
         function getTopBreachTeamData() {
-            const tickets = state.filteredTickets;
-            const totalBreaches = tickets.filter(t => t.isBreached).length;
-            const map = Object.create(null);
-            tickets.forEach(t => {
-                if (!map[t.group]) {
-                    map[t.group] = {
-                        name: t.group, manager: getManagerForGroup(t.group),
-                        total: 0, evaluable: 0, breached: 0, openOverdue: 0,
-                        prioBreach: { Critical: 0, High: 0, Medium: 0, Low: 0 },
-                        catBreach: {}, mttrs: [], breachedTickets: []
-                    };
-                }
-                const g = map[t.group];
-                g.total++;
-                if (t.slaCounted) g.evaluable++;
-                if (t.resolutionHours !== null) g.mttrs.push(t.resolutionHours);
-                if (t.isBreached) {
-                    g.breached++;
-                    if (!t.isClosed) g.openOverdue++;
-                    g.prioBreach[t.priority] = (g.prioBreach[t.priority] || 0) + 1;
-                    g.catBreach[t.category] = (g.catBreach[t.category] || 0) + 1;
-                    g.breachedTickets.push(t);
-                }
-            });
-            return Object.values(map)
-                .filter(g => g.breached > 0)
-                .map(g => ({
-                    ...g,
-                    sharePct: totalBreaches ? (g.breached / totalBreaches) * 100 : 0,
-                    slaPct: g.evaluable ? ((g.evaluable - g.breached) / g.evaluable) * 100 : 100,
-                    avgMttr: g.mttrs.length ? g.mttrs.reduce((a, b) => a + b, 0) / g.mttrs.length : 0,
-                    topCats: Object.entries(g.catBreach).sort((a, b) => b[1] - a[1]).slice(0, 3)
-                }))
-                .sort((a, b) => b.breached - a.breached || a.slaPct - b.slaPct);
+            if (typeof buildBreachGroupsFromTickets === 'function') {
+                return buildBreachGroupsFromTickets(state.filteredTickets);
+            }
+            return [];
         }
 
         // renderTopBreachTeams -> src/modules/leadershipBriefView.js

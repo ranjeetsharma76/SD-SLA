@@ -153,31 +153,35 @@
         const total = list.length;
         let incidents = 0, requests = 0;
         let openTotal = 0, openBreached = 0, openAtRisk = 0, openAged30 = 0;
-        let closedTotal = 0, closedBreached = 0, closedMet = 0;
-        let reopenedCount = 0;
+        let closedTotal = 0, closedBreached = 0, closedMet = 0, closedUnknown = 0;
+        let openUnknown = 0;
+        let reopenedCount = 0, everResolvedCount = 0;
         const mttrs = [];
 
-        const agedCut = Number.isFinite(agedThresholdDays) && agedThresholdDays > 0 ? agedThresholdDays : 30;
+        const agedCut = Number.isFinite(Number(agedThresholdDays)) && Number(agedThresholdDays) > 0 ? Number(agedThresholdDays) : 15;
 
         for (let i = 0; i < list.length; i++) {
             const t = list[i];
             if (isIncidentType(t.reqType)) incidents++; else requests++;
             if (t.reopenCount > 0) reopenedCount++;
+            if (t.isClosed || t.reopenCount > 0) everResolvedCount++;
             if (t.resolutionHours !== null) mttrs.push(t.resolutionHours);
 
             if (t.isClosed) {
                 closedTotal++;
-                if (t.isBreached) closedBreached++;
+                if (!t.slaCounted) closedUnknown++;
+                else if (t.isBreached) closedBreached++;
                 else closedMet++;
             } else {
                 openTotal++;
-                if (t.isBreached || t.slaState === 'Overdue') openBreached++;
+                if (t.slaState === 'Unknown') openUnknown++;
+                else if (t.isBreached || t.slaState === 'Overdue') openBreached++;
                 else if (t.slaState === 'At Risk') openAtRisk++;
                 if (t.agingDays > agedCut) openAged30++;
             }
         }
 
-        const openWithinSla = Math.max(0, openTotal - openBreached);
+        const openWithinSla = Math.max(0, openTotal - openBreached - openUnknown);
         const sla = computeSlaCounts(list);
         const resp = computeRespCounts(list);
         const p50 = safePercentile(mttrs, 50);
@@ -194,13 +198,16 @@
             openBreachedPct: safeDivPct(openBreached, openTotal),
             openWithinSla,
             openWithinPct: safeDivPct(openWithinSla, openTotal),
+            openUnknown,
             openAtRisk,
             openAged30,
+            agedDays: agedCut,
             closedTotal,
             closedBreached,
             closedBreachedPct: safeDivPct(closedBreached, closedTotal),
             closedMet,
             closedMetPct: safeDivPct(closedMet, closedTotal),
+            closedUnknown,
             slaPct: sla.pct,
             slaMet: sla.met,
             slaBreached: sla.breached,
@@ -213,7 +220,8 @@
             p90,
             mttrCount: mttrs.length,
             reopenedCount,
-            reopenPct: safeDivPct(reopenedCount, total)
+            everResolvedCount,
+            reopenPct: safeDivPct(reopenedCount, everResolvedCount)
         };
     }
 
@@ -227,13 +235,17 @@
         const pSel = period?.sel || '';
         const pGran = period?.gran || '';
         const tgt = settings?.complianceTarget ?? 95;
-        const aged = settings?.agedDays ?? 30;
+        const aged = settings?.agedDays ?? 15;
+        const slaSrc = settings?.slaSource || 'auto';
+        const slaMeth = settings?.slaMethod || 'strict';
+        const bh = settings?.businessHours?.enabled ? 1 : 0;
+        const poh = settings?.pauseOnHold ? 1 : 0;
         const firstId = tickets && tickets.length ? tickets[0].id : '';
         const lastId = tickets && tickets.length ? tickets[tickets.length - 1].id : '';
         return [
             tickets ? tickets.length : 0,
             prevTickets ? prevTickets.length : 0,
-            firstId, lastId, pSel, pGran, pStart, pEnd, tgt, aged
+            firstId, lastId, pSel, pGran, pStart, pEnd, tgt, aged, slaSrc, slaMeth, bh, poh
         ].join('|');
     }
 
@@ -244,14 +256,15 @@
         }
 
         const targetPct = Number.isFinite(Number(settings?.complianceTarget)) ? Number(settings.complianceTarget) : 95;
-        const cur = computeSnapshotMetrics(tickets, 30);
+        const agedCut = Number.isFinite(Number(settings?.agedDays)) && Number(settings.agedDays) > 0 ? Number(settings.agedDays) : 15;
+        const cur = computeSnapshotMetrics(tickets, agedCut);
         const hasPriorBaseline = Boolean(
             period &&
             period.sel !== 'ALL' &&
             Array.isArray(prevTickets) &&
             prevTickets.length > 0
         );
-        const prev = hasPriorBaseline ? computeSnapshotMetrics(prevTickets, 30) : null;
+        const prev = hasPriorBaseline ? computeSnapshotMetrics(prevTickets, agedCut) : null;
 
         const makeDelta = (curVal, prevVal, unit, better) => {
             if (!hasPriorBaseline || curVal === null || curVal === undefined || prevVal === null || prevVal === undefined) {
@@ -384,13 +397,15 @@
         const catBreach = Object.create(null);
         for (let i = 0; i < cleanList.length; i++) {
             const t = cleanList[i];
-            if (t.isBreached) {
+            if (t.slaCounted && t.isBreached) {
                 catBreach[t.category] = (catBreach[t.category] || 0) + 1;
             }
         }
         let sortedCats = Object.entries(catBreach).sort((a, b) => b[1] - a[1]);
         const uniqueBreachCats = sortedCats.length;
+        let otherCategories = [];
         if (sortedCats.length > 10) {
+            otherCategories = sortedCats.slice(9).map(x => x[0]);
             const rest = sortedCats.slice(9).reduce((s, x) => s + x[1], 0);
             sortedCats = [...sortedCats.slice(0, 9), [`Other (${uniqueBreachCats - 9})`, rest]];
         }
@@ -468,6 +483,7 @@
                 counts: sortedCats.map(x => x[1]),
                 sharePct: paretoSharePct,
                 cumPct: paretoCumPct,
+                otherCategories,
                 totalBreaches,
                 hasData: sortedCats.length > 0 && totalBreaches > 0
             },

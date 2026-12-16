@@ -13,7 +13,9 @@
         tickets: [],
         statusFilter: 'all', // 'all' | 'open' | 'breached' | 'closed'
         search: '',
-        sortBy: 'age_desc'   // 'age_desc' | 'priority' | 'created_desc'
+        sortBy: 'age_desc',  // 'age_desc' | 'priority' | 'created_desc'
+        limit: 250,
+        _searchTimer: null
     };
 
     const PRIO_RANK = { Critical: 1, High: 2, Medium: 3, Low: 4 };
@@ -48,6 +50,11 @@
         drawerState.statusFilter = (opts && opts.defaultFilter) || 'all';
         drawerState.search = '';
         drawerState.sortBy = (opts && opts.sortBy) || 'age_desc';
+        drawerState.limit = 250;
+        if (drawerState._searchTimer) {
+            clearTimeout(drawerState._searchTimer);
+            drawerState._searchTimer = null;
+        }
 
         const searchEl = document.getElementById('tld-search-input');
         if (searchEl) searchEl.value = '';
@@ -57,7 +64,7 @@
         renderTicketListDrawer();
         drawer.classList.remove('hidden');
         if (root.lucide && typeof root.lucide.createIcons === 'function') {
-            root.lucide.createIcons();
+            try { root.lucide.createIcons({ root: drawer }); } catch (_) { root.lucide.createIcons(); }
         }
     }
 
@@ -68,16 +75,29 @@
 
     function setTicketListFilter(filterKey) {
         drawerState.statusFilter = filterKey || 'all';
+        drawerState.limit = 250;
         renderTicketListDrawer();
     }
 
     function onTicketListSearch(val) {
-        drawerState.search = String(val || '').trim().toLowerCase();
-        renderTicketListDrawer();
+        const nextSearch = String(val || '').trim().toLowerCase();
+        if (drawerState._searchTimer) clearTimeout(drawerState._searchTimer);
+        drawerState._searchTimer = setTimeout(() => {
+            drawerState._searchTimer = null;
+            drawerState.search = nextSearch;
+            drawerState.limit = 250;
+            renderTicketListDrawer();
+        }, 150);
     }
 
     function onTicketListSort(val) {
         drawerState.sortBy = val || 'age_desc';
+        drawerState.limit = 250;
+        renderTicketListDrawer();
+    }
+
+    function showMoreTicketListDrawer(step) {
+        drawerState.limit = (drawerState.limit || 250) + (Number(step) > 0 ? Number(step) : 250);
         renderTicketListDrawer();
     }
 
@@ -165,7 +185,7 @@
             return;
         }
 
-        const cap = 250;
+        const cap = Math.max(250, Number(drawerState.limit) || 250);
         const slice = visible.slice(0, cap);
         bodyEl.innerHTML = `
             <div class="divide-y divide-slate-100">
@@ -174,7 +194,7 @@
                     const ageTxt = formatTicketAge(t);
                     const isUnassigned = !t.technician || t.technician === 'Unassigned';
                     return `
-                    <div data-id="${escapeHtml(t.id)}" onclick="openTicketDetail(this.dataset.id)"
+                    <div data-id="${escapeHtml(t.id)}" data-idx="${t._rowIdx ?? ''}" onclick="openTicketDetail(this.dataset.id, this.dataset.idx)"
                         class="group px-5 py-3.5 hover:bg-brand-50/40 cursor-pointer transition flex items-start justify-between gap-3">
                         <div class="min-w-0 flex-1 space-y-1">
                             <div class="flex items-center gap-2 flex-wrap">
@@ -199,12 +219,16 @@
                     </div>`;
                 }).join('')}
             </div>
-            ${visible.length > cap ? `<div class="px-5 py-3 text-center text-[11px] text-slate-500 bg-slate-50 border-t border-slate-200">Showing first ${cap} of ${visible.length} tickets. Use search or Export CSV to view all.</div>` : ''}
+            ${visible.length > cap ? `<div class="px-5 py-3 flex items-center justify-center gap-3 text-[11px] text-slate-500 bg-slate-50 border-t border-slate-200"><span>Showing ${slice.length.toLocaleString()} of ${visible.length.toLocaleString()} tickets.</span><button type="button" onclick="showMoreTicketListDrawer(250)" class="px-2.5 py-1 rounded-md bg-white border border-slate-200 text-navy-900 font-semibold hover:bg-slate-100 transition">Show +${Math.min(250, visible.length - cap)} more</button></div>` : ''}
         `;
 
         if (root.lucide && typeof root.lucide.createIcons === 'function') {
-            root.lucide.createIcons();
+            try { root.lucide.createIcons({ root: bodyEl }); } catch (_) { root.lucide.createIcons(); }
         }
+    }
+
+    function safeCsvCell(val) {
+        return typeof csvSafe === 'function' ? csvSafe(val) : String(val == null ? '' : val);
     }
 
     function exportTicketListDrawerCsv() {
@@ -214,21 +238,28 @@
             return;
         }
         const rows = list.map(t => ({
-            'Ticket ID': typeof csvSafe === 'function' ? csvSafe(t.id) : t.id,
-            'Subject': typeof csvSafe === 'function' ? csvSafe(t.subject) : t.subject,
-            'Status': t.status,
-            'Priority': t.priority,
-            'SLA State': t.slaState,
-            'Queue / Support Group': t.group,
-            'Manager': typeof getManagerForGroup === 'function' ? getManagerForGroup(t.group) : '',
-            'Assigned Engineer': t.technician || 'Unassigned',
-            'Site / Region': t.site || '',
-            'Category': t.category || '',
-            'Application / System': t.system || '',
-            'Requester': t.requester || '',
-            'Created': t.createdDate ? formatDateTime(t.createdDate) : '',
-            'Due By': t.dueDate ? formatDateTime(t.dueDate) : '',
-            'Age / Fix Time': formatTicketAge(t)
+            'Ticket ID': safeCsvCell(t.id),
+            'Subject': safeCsvCell(t.subject),
+            'Status': safeCsvCell(t.status),
+            'Priority': safeCsvCell(t.priority),
+            'SLA State': safeCsvCell(t.slaState),
+            'Queue / Support Group': safeCsvCell(t.group),
+            'Manager': safeCsvCell(typeof getManagerForGroup === 'function' ? getManagerForGroup(t.group) : ''),
+            'Assigned Engineer': safeCsvCell(t.technician || 'Unassigned'),
+            'Site / Region': safeCsvCell(t.site || ''),
+            'Category': safeCsvCell(t.category || ''),
+            'Application / System': safeCsvCell(t.system || ''),
+            'Requester': safeCsvCell(t.requester || ''),
+            'Created': safeCsvCell(t.createdDate ? formatDateTime(t.createdDate) : ''),
+            'Resolved': safeCsvCell(t.resolvedDate ? formatDateTime(t.resolvedDate) : ''),
+            'Due By': safeCsvCell(t.dueDate ? formatDateTime(t.dueDate) : ''),
+            'Age / Fix Time': safeCsvCell(formatTicketAge(t)),
+            'MTTR / Open Age (hrs)': t.isClosed
+                ? (Number.isFinite(t.resolutionHours) ? Number(t.resolutionHours.toFixed(2)) : '')
+                : (Number.isFinite(t.openAgeHrs) ? Number(t.openAgeHrs.toFixed(2)) : ''),
+            'Hold (hrs)': Number.isFinite(t.holdHours) ? Number(t.holdHours.toFixed(2)) : 0,
+            'Reopen Count': Number.isFinite(t.reopenCount) ? t.reopenCount : 0,
+            'FCR': t.isClosed ? (t.isFcr ? 'Yes' : 'No') : ''
         }));
         const csv = Papa.unparse(rows);
         const safeName = drawerState.title.replace(/[^a-z0-9]+/gi, '_').replace(/^_|_$/g, '').slice(0, 48) || 'Tickets';
@@ -290,7 +321,7 @@
     function inspectTicketsBySystem(appName) {
         const all = state.filteredTickets || [];
         const list = all.filter(t => {
-            const raw = (t.system && t.system !== 'General Asset' && t.system !== 'Unassigned') ? t.system : (t.category || 'Uncategorized');
+            const raw = (t.system && t.system !== 'General Asset') ? t.system : (t.category || 'Uncategorized');
             return raw === appName;
         });
         openTicketListDrawer(`Application / System: ${appName}`, `${list.length} ticket${list.length === 1 ? '' : 's'} linked to ${appName}`, list);
@@ -302,11 +333,17 @@
         openTicketListDrawer(`Requester: ${reqName}`, `${list.length} ticket${list.length === 1 ? '' : 's'} raised by ${reqName}`, list);
     }
 
-    function inspectTicketsByCategory(catName, breachedOnly) {
+    function inspectTicketsByCategory(catName, breachedOnly, displayLabel) {
         const all = state.filteredTickets || [];
-        const list = all.filter(t => (t.category || 'Uncategorized') === catName && (!breachedOnly || t.isBreached));
+        const catSet = Array.isArray(catName) ? new Set(catName) : null;
+        const list = all.filter(t => {
+            const c = t.category || 'Uncategorized';
+            const match = catSet ? catSet.has(c) : c === catName;
+            return match && (!breachedOnly || (t.slaCounted && t.isBreached));
+        });
+        const lbl = displayLabel || (Array.isArray(catName) ? `${catName.length} Categories` : catName);
         openTicketListDrawer(
-            breachedOnly ? `SLA Breaches — ${catName}` : `Category: ${catName}`,
+            breachedOnly ? `SLA Breaches — ${lbl}` : `Category: ${lbl}`,
             `${list.length} matching ticket${list.length === 1 ? '' : 's'}`,
             list
         );
@@ -351,8 +388,9 @@
             list = list.filter(t => !t.isClosed && t.isBreached);
             label = `Open SLA Breached — ${target}`;
         } else if (mode === 'atrisk_aged') {
-            list = list.filter(t => !t.isClosed && (t.slaState === 'At Risk' || (t.openAgeHrs || 0) >= 720));
-            label = `At Risk / Aged >30d — ${target}`;
+            const agedHrs = ((typeof state !== 'undefined' && state.settings && Number(state.settings.agedDays)) || 15) * 24;
+            list = list.filter(t => !t.isClosed && (t.slaState === 'At Risk' || (t.openAgeHrs || 0) >= agedHrs));
+            label = `At Risk / Aged >${Math.round(agedHrs / 24)}d — ${target}`;
         }
         openTicketListDrawer(label, `${list.length} assigned ticket${list.length === 1 ? '' : 's'}`, list);
     }
@@ -362,6 +400,7 @@
     root.setTicketListFilter = setTicketListFilter;
     root.onTicketListSearch = onTicketListSearch;
     root.onTicketListSort = onTicketListSort;
+    root.showMoreTicketListDrawer = showMoreTicketListDrawer;
     root.exportTicketListDrawerCsv = exportTicketListDrawerCsv;
     root.inspectTicketsByPreset = inspectTicketsByPreset;
     root.inspectTicketsBySystem = inspectTicketsBySystem;

@@ -24,7 +24,7 @@
         },
         {
             domain: 'Site IT',
-            re: /\b(site\s?it|site\s+support|plant|factory|branch|warehouse|onsite|field\s+support|desktop|euc|end\s?user|workplace|local\s+it|regional|north|south|east|west|ho\s+it|campus)\b/i
+            re: /\b(site\s?it|site\s+support|plant|factory|branch|warehouse|onsite|field\s+support|desktop|euc|end\s?user|workplace|local\s+it|ho\s+it|campus)\b/i
         },
         {
             domain: 'Infra',
@@ -37,6 +37,10 @@
         {
             domain: 'Service Desk',
             re: /\b(service\s?desk|help\s?desk|l1|frontline|triage|it\s+support|call\s+center)\b/i
+        },
+        {
+            domain: 'Site IT',
+            re: /\b(regional|north|south|east|west)\b/i
         }
     ];
 
@@ -63,11 +67,29 @@
 
     function getAvailableDomains() {
         const set = new Set(DEFAULT_DOMAINS);
+        const domains = (typeof state !== 'undefined' && state.settings && Array.isArray(state.settings.domains)) ? state.settings.domains : [];
+        domains.forEach(d => { if (d && d.name && d.name.trim()) set.add(d.name.trim()); });
         const customMap = (typeof state !== 'undefined' && state.settings && state.settings.queueDomains) || {};
         Object.values(customMap).forEach(entry => {
             if (entry && entry.domain && entry.domain.trim()) set.add(entry.domain.trim());
         });
         return [...set];
+    }
+
+    function buildHierarchyDomainLookup() {
+        const map = new Map();
+        const domains = (typeof state !== 'undefined' && state.settings && Array.isArray(state.settings.domains)) ? state.settings.domains : [];
+        for (const d of domains) {
+            if (!d || !d.name) continue;
+            for (const m of (d.managers || [])) {
+                const qs = Array.isArray(m.assignedQueues) ? m.assignedQueues : (Array.isArray(m.queues) ? m.queues : []);
+                for (const q of qs) {
+                    const k = keyNorm(q);
+                    if (k && !map.has(k)) map.set(k, d.name.trim());
+                }
+            }
+        }
+        return map;
     }
 
     function extractRegionFromQueueName(queueName) {
@@ -83,11 +105,19 @@
         return '';
     }
 
-    function getQueueDomainMeta(queueName) {
+    function getQueueDomainMeta(queueName, hierMap) {
         const qName = String(queueName || '').trim() || 'Unassigned';
         const qKey = keyNorm(qName);
         const overrides = (typeof state !== 'undefined' && state.settings && state.settings.queueDomains) || {};
         const custom = overrides[qKey];
+        const hDom = hierMap ? hierMap.get(qKey) : buildHierarchyDomainLookup().get(qKey);
+        if (hDom && hDom !== 'General / Unassigned Domain') {
+            return {
+                domain: hDom,
+                subGroup: (custom && custom.subGroup ? custom.subGroup.trim() : '') || (hDom === 'Site IT' ? extractRegionFromQueueName(qName) : ''),
+                isCustom: true
+            };
+        }
         if (custom && custom.domain) {
             return {
                 domain: custom.domain.trim(),
@@ -107,8 +137,13 @@
         return { domain: 'Other', subGroup: '', isCustom: false };
     }
 
-    function getTicketDomainAndSub(ticket) {
-        const meta = getQueueDomainMeta(ticket.group);
+    function getTicketDomainAndSub(ticket, metaCache, hierMap) {
+        const g = ticket.group || 'Unassigned';
+        let meta = metaCache ? metaCache.get(g) : null;
+        if (!meta) {
+            meta = getQueueDomainMeta(g, hierMap);
+            if (metaCache) metaCache.set(g, meta);
+        }
         let subGroup = meta.subGroup;
         if (meta.domain === 'Site IT') {
             if (standupState.siteSubMode === 'reason') {
@@ -150,6 +185,10 @@
     function buildStandupData() {
         const tickets = (typeof state !== 'undefined' && Array.isArray(state.filteredTickets)) ? state.filteredTickets : [];
         const qSearch = standupState.search.trim().toLowerCase();
+        const hierMap = buildHierarchyDomainLookup();
+        const metaCache = new Map();
+        const agedDays = (typeof state !== 'undefined' && state.settings && Number(state.settings.agedDays)) || 15;
+        const agedHrsCut = agedDays * 24;
 
         // Overall pulse (all filtered tickets)
         const openAll = tickets.filter(t => !t.isClosed);
@@ -160,16 +199,15 @@
         // Domain summary across all tickets (for clickable domain cards)
         const domainTotalsMap = new Map();
         DEFAULT_DOMAINS.forEach(d => {
-            domainTotalsMap.set(d, { domain: d, total: 0, open: 0, openBreached: 0, allBreached: 0, openTickets: [], allTickets: [] });
+            domainTotalsMap.set(d, { domain: d, total: 0, open: 0, openBreached: 0, allBreached: 0, openTickets: [] });
         });
         tickets.forEach(t => {
-            const { domain } = getTicketDomainAndSub(t);
+            const { domain } = getTicketDomainAndSub(t, metaCache, hierMap);
             if (!domainTotalsMap.has(domain)) {
-                domainTotalsMap.set(domain, { domain, total: 0, open: 0, openBreached: 0, allBreached: 0, openTickets: [], allTickets: [] });
+                domainTotalsMap.set(domain, { domain, total: 0, open: 0, openBreached: 0, allBreached: 0, openTickets: [] });
             }
             const dObj = domainTotalsMap.get(domain);
             dObj.total++;
-            dObj.allTickets.push(t);
             if (t.isBreached) dObj.allBreached++;
             if (!t.isClosed) {
                 dObj.open++;
@@ -181,11 +219,12 @@
             .filter(d => d.total > 0)
             .map(d => ({ ...d, longest: findLongestOpen(d.openTickets) }))
             .sort((a, b) => b.openBreached - a.openBreached || b.open - a.open || a.domain.localeCompare(b.domain));
+        const activeOpenDomains = domainSummaries.filter(d => d.open > 0).length;
 
         // Build Domain -> Manager Standup Rollup across all open tickets in current filter
         const mgrRollupMap = new Map();
         openAll.forEach(t => {
-            const { domain } = getTicketDomainAndSub(t);
+            const { domain } = getTicketDomainAndSub(t, metaCache, hierMap);
             const mgr = typeof getManagerForGroup === 'function' ? (getManagerForGroup(t.group) || 'Unassigned') : 'Unassigned';
             const rKey = `${domain}||${mgr}`;
             if (!mgrRollupMap.has(rKey)) {
@@ -214,7 +253,7 @@
         // Filter tickets by selected Domain and Manager for the main table & action queue
         let scopedTickets = standupState.domainFilter === 'ALL'
             ? tickets
-            : tickets.filter(t => getTicketDomainAndSub(t).domain === standupState.domainFilter);
+            : tickets.filter(t => getTicketDomainAndSub(t, metaCache, hierMap).domain === standupState.domainFilter);
         if (standupState.managerFilter !== 'ALL') {
             scopedTickets = scopedTickets.filter(t => {
                 const mgr = typeof getManagerForGroup === 'function' ? (getManagerForGroup(t.group) || 'Unassigned') : 'Unassigned';
@@ -228,24 +267,27 @@
             ? t.openAgeHrs
             : (t.createdDate ? Math.max(0, (nowMs - t.createdDate.getTime()) / 36e5) : 0);
         const scopedOpen = scopedTickets.filter(t => !t.isClosed);
+        const hasUpdatedDates = scopedOpen.some(t => t.updatedDate instanceof Date && Number.isFinite(t.updatedDate.getTime()));
+        const getStaleHrs = (t) => {
+            const refDate = (t.updatedDate instanceof Date && Number.isFinite(t.updatedDate.getTime())) ? t.updatedDate : t.createdDate;
+            return refDate ? Math.max(0, (nowMs - refDate.getTime()) / 36e5) : getTicketOpenAgeHrs(t);
+        };
         const actionBuckets = {
             p1p2: scopedOpen.filter(t => t.priority === 'Critical' || t.priority === 'High')
                 .sort((a, b) => ((b.isBreached ? 1 : 0) - (a.isBreached ? 1 : 0)) || getTicketOpenAgeHrs(b) - getTicketOpenAgeHrs(a)),
-            due4h: scopedOpen.filter(t => !t.isBreached && typeof t.hoursLeft === 'number' && Number.isFinite(t.hoursLeft) && t.hoursLeft <= 4)
+            due4h: scopedOpen.filter(t => !t.isBreached && typeof t.hoursLeft === 'number' && Number.isFinite(t.hoursLeft) && t.hoursLeft >= 0 && t.hoursLeft <= 4)
                 .sort((a, b) => a.hoursLeft - b.hoursLeft),
             unassigned2h: scopedOpen.filter(t => (!t.technician || t.technician === 'Unassigned') && getTicketOpenAgeHrs(t) > 2)
                 .sort((a, b) => getTicketOpenAgeHrs(b) - getTicketOpenAgeHrs(a)),
-            stale3d: scopedOpen.filter(t => {
-                const refDate = (t.updatedDate instanceof Date && Number.isFinite(t.updatedDate.getTime())) ? t.updatedDate : t.createdDate;
-                const staleHrs = refDate ? Math.max(0, (nowMs - refDate.getTime()) / 36e5) : getTicketOpenAgeHrs(t);
-                return staleHrs > 72;
-            }).sort((a, b) => getTicketOpenAgeHrs(b) - getTicketOpenAgeHrs(a))
+            stale3d: scopedOpen.filter(t => getStaleHrs(t) > 72)
+                .sort((a, b) => getStaleHrs(b) - getStaleHrs(a)),
+            hasUpdatedDates
         };
 
         // ---- 1. Domain -> (Optional SubGroup for Site IT) -> Queue aggregation ----
         const domainGroups = new Map();
         scopedTickets.forEach(t => {
-            const { domain, subGroup } = getTicketDomainAndSub(t);
+            const { domain, subGroup } = getTicketDomainAndSub(t, metaCache, hierMap);
             const mgr = typeof getManagerForGroup === 'function' ? getManagerForGroup(t.group) : 'Unassigned';
             const subKey = domain === 'Site IT' ? (subGroup || 'General / All Regions') : '__DIRECT__';
             const rowKey = `${domain}||${subKey}||${t.group}`;
@@ -258,13 +300,11 @@
                     allBreached: 0,
                     total: 0,
                     openTickets: [],
-                    allTickets: [],
                     subs: new Map()
                 });
             }
             const dNode = domainGroups.get(domain);
             dNode.total++;
-            dNode.allTickets.push(t);
             if (t.isBreached) dNode.allBreached++;
             if (!t.isClosed) {
                 dNode.open++;
@@ -280,13 +320,11 @@
                     allBreached: 0,
                     total: 0,
                     openTickets: [],
-                    allTickets: [],
                     queues: new Map()
                 });
             }
             const sNode = dNode.subs.get(subKey);
             sNode.total++;
-            sNode.allTickets.push(t);
             if (t.isBreached) sNode.allBreached++;
             if (!t.isClosed) {
                 sNode.open++;
@@ -306,13 +344,11 @@
                     openBreached: 0,
                     allBreached: 0,
                     openTickets: [],
-                    allTickets: [],
                     engineers: new Map()
                 });
             }
             const qNode = sNode.queues.get(rowKey);
             qNode.total++;
-            qNode.allTickets.push(t);
             if (t.isBreached) qNode.allBreached++;
             if (!t.isClosed) {
                 qNode.open++;
@@ -382,7 +418,7 @@
         const engMap = new Map();
         scopedTickets.forEach(t => {
             const name = t.technician || 'Unassigned';
-            const { domain } = getTicketDomainAndSub(t);
+            const { domain } = getTicketDomainAndSub(t, metaCache, hierMap);
             const mgr = typeof getManagerForGroup === 'function' ? getManagerForGroup(t.group) : 'Unassigned';
             if (!engMap.has(name)) {
                 engMap.set(name, {
@@ -397,13 +433,11 @@
                     openBreached: 0,
                     allBreached: 0,
                     atRiskAged: 0,
-                    openTickets: [],
-                    allTickets: []
+                    openTickets: []
                 });
             }
             const e = engMap.get(name);
             e.total++;
-            e.allTickets.push(t);
             e.queueCounts.set(t.group, (e.queueCounts.get(t.group) || 0) + 1);
             e.domainCounts.set(domain, (e.domainCounts.get(domain) || 0) + 1);
             if (mgr && mgr !== 'Unassigned') e.managerCounts.set(mgr, (e.managerCounts.get(mgr) || 0) + 1);
@@ -414,7 +448,7 @@
                 e.open++;
                 e.openTickets.push(t);
                 if (t.isBreached) e.openBreached++;
-                if (t.slaState === 'At Risk' || (t.openAgeHrs || 0) >= 720) e.atRiskAged++;
+                if (t.slaState === 'At Risk' || getTicketOpenAgeHrs(t) >= agedHrsCut) e.atRiskAged++;
             }
         });
 
@@ -465,8 +499,10 @@
                 openCount: openAll.length,
                 openBreachedCount: openBreachedAll.length,
                 unassignedOpenCount: unassignedOpenAll.length,
+                activeOpenDomains,
                 oldestOverall
             },
+            agedDays,
             domainSummaries,
             managerRollups,
             scopedTickets,
@@ -515,7 +551,7 @@
                         <span class="text-[11px] font-medium text-brand-700">Inspect ›</span>
                     </div>
                     <div class="text-2xl font-extrabold font-display tabular-nums text-navy-900 mt-1">${data.pulse.openCount.toLocaleString()}</div>
-                    <div class="text-[11px] text-slate-500 mt-1">Active across ${data.domainSummaries.length} IT domains</div>
+                    <div class="text-[11px] text-slate-500 mt-1">Active across ${data.pulse.activeOpenDomains} IT domain${data.pulse.activeOpenDomains === 1 ? '' : 's'}</div>
                 </button>
                 <button type="button" onclick="inspectTicketsByPreset('open_breached')"
                     class="elevated-card rounded-xl p-4 text-left border-t-[3px] ${data.pulse.openBreachedCount > 0 ? 'border-t-rose-600' : 'border-t-brand-600'} hover:bg-slate-50/70 transition flex flex-col justify-between">
@@ -535,7 +571,7 @@
                     <div class="text-2xl font-extrabold font-display tabular-nums ${data.pulse.unassignedOpenCount > 0 ? 'text-amber-600' : 'text-brand-600'} mt-1">${data.pulse.unassignedOpenCount.toLocaleString()}</div>
                     <div class="text-[11px] text-slate-500 mt-1">${data.pulse.unassignedOpenCount > 0 ? 'Needs immediate engineer owner' : 'All open tickets have owners'}</div>
                 </button>
-                <div ${old ? `onclick="openTicketDetail('${escapeHtml(old.ticket.id)}')" class="elevated-card rounded-xl p-4 text-left border-t-[3px] border-t-rose-500 hover:bg-slate-50/70 cursor-pointer transition flex flex-col justify-between"` : 'class="elevated-card rounded-xl p-4 text-left border-t-[3px] border-t-slate-300 flex flex-col justify-between"'}>
+                <div ${old ? `data-id="${escapeHtml(old.ticket.id)}" onclick="openTicketDetail(this.dataset.id)" class="elevated-card rounded-xl p-4 text-left border-t-[3px] border-t-rose-500 hover:bg-slate-50/70 cursor-pointer transition flex flex-col justify-between"` : 'class="elevated-card rounded-xl p-4 text-left border-t-[3px] border-t-slate-300 flex flex-col justify-between"'}>
                     <div class="flex items-center justify-between gap-2">
                         <span class="text-[11px] font-bold text-slate-500">Longest Open Ticket</span>
                         ${old ? '<span class="text-[11px] font-medium text-brand-700">Open ›</span>' : ''}
@@ -645,7 +681,7 @@
             if (standupState.mode === 'queue') {
                 renderQueueStandupTable(tableHost, data.domainTree);
             } else {
-                renderEngineerStandupTable(tableHost, data.engineerRows, domains);
+                renderEngineerStandupTable(tableHost, data.engineerRows, data.agedDays);
             }
         }
 
@@ -679,13 +715,17 @@
         ];
         const activeKey = standupState.actionBucket || 'p1p2';
         const rows = buckets[activeKey] || [];
+        const shownRows = rows.slice(0, 40);
         const nowMs = Date.now();
+        const staleWarn = activeKey === 'stale3d' && !buckets.hasUpdatedDates
+            ? '<span class="ml-2 text-amber-700 font-semibold">(Updated Time not mapped — showing open &gt; 3d)</span>'
+            : '';
 
         host.innerHTML = `
             <div class="flex flex-wrap items-center justify-between gap-3 px-5 py-4 border-b border-slate-200 bg-slate-50/70">
                 <div>
                     <h3 class="text-sm font-extrabold text-navy-900">Daily Standup Action &amp; Discussion Queue</h3>
-                    <p class="text-xs text-slate-500">Capture standup owner notes inline or flag stalled items directly to Manager Escalations</p>
+                    <p class="text-xs text-slate-500">Capture standup owner notes inline or flag stalled items directly to Manager Escalations${staleWarn}</p>
                 </div>
                 <div class="no-print flex flex-wrap items-center gap-1.5">
                     ${defs.map(d => {
@@ -711,7 +751,7 @@
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100 text-xs">
-                        ${rows.slice(0, 40).map(t => {
+                        ${shownRows.map(t => {
                             const ageH = Number.isFinite(t.openAgeHrs) ? t.openAgeHrs : (t.createdDate ? Math.max(0, (nowMs - t.createdDate.getTime()) / 36e5) : 0);
                             const leftTxt = t.isBreached ? 'Overdue' : (typeof t.hoursLeft === 'number' && Number.isFinite(t.hoursLeft) ? `${Math.max(0, t.hoursLeft).toFixed(1)}h left` : '—');
                             const noteVal = notesMap[t.id] || '';
@@ -739,7 +779,7 @@
                                             class="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500">
                                     </td>
                                     <td class="py-2.5 px-4 text-right no-print">
-                                        <button type="button" data-grp="${escapeHtml(t.group)}" onclick="flagStandupTicketForEscalation(this.dataset.grp)"
+                                        <button type="button" data-grp="${escapeHtml(t.group)}" data-tid="${escapeHtml(t.id)}" onclick="flagStandupTicketForEscalation(this.dataset.grp, this.dataset.tid)"
                                             class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white border border-rose-200 transition whitespace-nowrap">
                                             <i data-lucide="bell-ring" class="w-3 h-3"></i><span>Escalate</span>
                                         </button>
@@ -749,7 +789,7 @@
                         }).join('')}
                     </tbody>
                 </table>
-            </div>`}
+            </div>${rows.length > shownRows.length ? `<div class="px-5 py-2.5 text-xs text-slate-500 bg-slate-50 border-t border-slate-200">Showing top ${shownRows.length} of ${rows.length.toLocaleString()} tickets in this queue. Use Ticket Explorer or CSV export for all items.</div>` : ''}`}
         `;
     }
 
@@ -838,7 +878,7 @@
                     rowsHtml.push(`
                         <tr class="hover:bg-brand-50/35 border-t border-slate-100 transition">
                             <td class="py-3 ${isSub ? 'pl-14' : 'pl-9'} pr-3">
-                                <button type="button" data-grp="${escapeHtml(q.queue)}" onclick="inspectTicketsByGroup(this.dataset.grp, 'open')"
+                                <button type="button" data-grp="${escapeHtml(q.queue)}" data-sub="${escapeHtml(q.subGroup || '')}" data-dom="${escapeHtml(q.domain)}" onclick="inspectStandupQueue(this.dataset.grp, this.dataset.dom, this.dataset.sub, 'open')"
                                     class="text-left font-semibold text-navy-900 hover:text-brand-700 transition">
                                     ${escapeHtml(q.queue)}
                                 </button>
@@ -849,13 +889,13 @@
                                     : `<span class="text-slate-700 font-medium">${escapeHtml(q.manager)}</span>`}
                             </td>
                             <td class="py-3 px-3 text-right tabular-nums">
-                                <button type="button" data-grp="${escapeHtml(q.queue)}" onclick="inspectTicketsByGroup(this.dataset.grp, 'open')"
+                                <button type="button" data-grp="${escapeHtml(q.queue)}" data-sub="${escapeHtml(q.subGroup || '')}" data-dom="${escapeHtml(q.domain)}" onclick="inspectStandupQueue(this.dataset.grp, this.dataset.dom, this.dataset.sub, 'open')"
                                     class="px-2 py-0.5 rounded font-bold text-sm ${q.open > 0 ? 'text-navy-900 hover:bg-slate-100' : 'text-slate-400'}">
                                     ${q.open.toLocaleString()}
                                 </button>
                             </td>
                             <td class="py-3 px-3 text-right tabular-nums">
-                                <button type="button" data-grp="${escapeHtml(q.queue)}" onclick="inspectTicketsByGroup(this.dataset.grp, 'open_breached')"
+                                <button type="button" data-grp="${escapeHtml(q.queue)}" data-sub="${escapeHtml(q.subGroup || '')}" data-dom="${escapeHtml(q.domain)}" onclick="inspectStandupQueue(this.dataset.grp, this.dataset.dom, this.dataset.sub, 'open_breached')"
                                     class="px-2 py-0.5 rounded font-bold text-sm ${q.openBreached > 0 ? 'text-rose-600 hover:bg-rose-50' : 'text-slate-400'}">
                                     ${q.openBreached.toLocaleString()}
                                 </button>
@@ -915,7 +955,8 @@
         `;
     }
 
-    function renderEngineerStandupTable(host, rows) {
+    function renderEngineerStandupTable(host, rows, agedDaysVal) {
+        const agedLbl = Number.isFinite(Number(agedDaysVal)) && Number(agedDaysVal) > 0 ? Number(agedDaysVal) : 15;
         if (!rows.length) {
             host.innerHTML = `
                 <div class="py-12 px-6 text-center">
@@ -930,7 +971,7 @@
         const renderRow = e => `
             <tr class="hover:bg-brand-50/35 border-t border-slate-100 transition ${e.isUnassigned && e.open > 0 ? 'bg-amber-50/40' : ''}">
                 <td class="py-3 px-4">
-                    <button type="button" data-eng="${escapeHtml(e.name)}" onclick="inspectTicketsByEngineer(this.dataset.eng, 'open')"
+                    <button type="button" data-eng="${escapeHtml(e.name)}" onclick="inspectStandupEngineer(this.dataset.eng, 'open')"
                         class="text-left font-bold ${e.isUnassigned ? 'text-amber-800' : 'text-navy-900'} hover:text-brand-700 transition">
                         ${escapeHtml(e.name)}
                     </button>
@@ -942,19 +983,19 @@
                 </td>
                 <td class="py-3 px-3 text-xs text-slate-700 font-medium">${escapeHtml(e.primaryManager)}</td>
                 <td class="py-3 px-3 text-right tabular-nums">
-                    <button type="button" data-eng="${escapeHtml(e.name)}" onclick="inspectTicketsByEngineer(this.dataset.eng, 'open')"
+                    <button type="button" data-eng="${escapeHtml(e.name)}" onclick="inspectStandupEngineer(this.dataset.eng, 'open')"
                         class="px-2 py-0.5 rounded font-extrabold text-sm ${e.open > 0 ? 'text-navy-900 hover:bg-slate-100' : 'text-slate-400'}">
                         ${e.open.toLocaleString()}
                     </button>
                 </td>
                 <td class="py-3 px-3 text-right tabular-nums">
-                    <button type="button" data-eng="${escapeHtml(e.name)}" onclick="inspectTicketsByEngineer(this.dataset.eng, 'open_breached')"
+                    <button type="button" data-eng="${escapeHtml(e.name)}" onclick="inspectStandupEngineer(this.dataset.eng, 'open_breached')"
                         class="px-2 py-0.5 rounded font-extrabold text-sm ${e.openBreached > 0 ? 'text-rose-600 hover:bg-rose-50' : 'text-slate-400'}">
                         ${e.openBreached.toLocaleString()}
                     </button>
                 </td>
                 <td class="py-3 px-3 text-right tabular-nums">
-                    <button type="button" data-eng="${escapeHtml(e.name)}" onclick="inspectTicketsByEngineer(this.dataset.eng, 'atrisk_aged')"
+                    <button type="button" data-eng="${escapeHtml(e.name)}" onclick="inspectStandupEngineer(this.dataset.eng, 'atrisk_aged')"
                         class="px-2 py-0.5 rounded font-semibold text-xs ${e.atRiskAged > 0 ? 'text-amber-700 hover:bg-amber-50' : 'text-slate-400'}">
                         ${e.atRiskAged.toLocaleString()}
                     </button>
@@ -997,7 +1038,7 @@
                             <th onclick="sortStandupEngineers('primaryManager')" class="py-3 px-3 cursor-pointer hover:text-navy-900">Manager${arrow('primaryManager')}</th>
                             <th onclick="sortStandupEngineers('open')" class="py-3 px-3 text-right cursor-pointer hover:text-navy-900">Open Tickets${arrow('open')}</th>
                             <th onclick="sortStandupEngineers('openBreached')" class="py-3 px-3 text-right cursor-pointer hover:text-navy-900">Breached SLA${arrow('openBreached')}</th>
-                            <th onclick="sortStandupEngineers('atRiskAged')" class="py-3 px-3 text-right cursor-pointer hover:text-navy-900">At Risk / &gt;30d${arrow('atRiskAged')}</th>
+                            <th onclick="sortStandupEngineers('atRiskAged')" class="py-3 px-3 text-right cursor-pointer hover:text-navy-900">At Risk / &gt;${agedLbl}d${arrow('atRiskAged')}</th>
                             <th onclick="sortStandupEngineers('longestHrs')" class="py-3 px-3 cursor-pointer hover:text-navy-900">Longest Open Ticket${arrow('longestHrs')}</th>
                             <th onclick="sortStandupEngineers('closed')" class="py-3 px-3 text-right cursor-pointer hover:text-navy-900">Closed${arrow('closed')}</th>
                         </tr>
@@ -1034,9 +1075,14 @@
         renderStandupTab();
     }
 
+    let _standupSearchTimer = null;
     function onStandupSearch(val) {
         standupState.search = String(val || '');
-        renderStandupTab();
+        if (_standupSearchTimer) clearTimeout(_standupSearchTimer);
+        _standupSearchTimer = setTimeout(() => {
+            _standupSearchTimer = null;
+            renderStandupTab();
+        }, 150);
     }
 
     function toggleStandupDomain(dom) {
@@ -1063,10 +1109,28 @@
         renderStandupTab();
     }
 
-    function inspectStandupDomain(domainName, subName, mode) {
+    function getScopedStandupTickets() {
         const all = state.filteredTickets || [];
+        const hierMap = buildHierarchyDomainLookup();
+        const metaCache = new Map();
+        return all.filter(t => {
+            if (standupState.domainFilter !== 'ALL' && getTicketDomainAndSub(t, metaCache, hierMap).domain !== standupState.domainFilter) {
+                return false;
+            }
+            if (standupState.managerFilter !== 'ALL') {
+                const mgr = typeof getManagerForGroup === 'function' ? (getManagerForGroup(t.group) || 'Unassigned') : 'Unassigned';
+                if (mgr !== standupState.managerFilter) return false;
+            }
+            return true;
+        });
+    }
+
+    function inspectStandupDomain(domainName, subName, mode) {
+        const all = getScopedStandupTickets();
+        const hierMap = buildHierarchyDomainLookup();
+        const metaCache = new Map();
         let list = all.filter(t => {
-            const info = getTicketDomainAndSub(t);
+            const info = getTicketDomainAndSub(t, metaCache, hierMap);
             if (info.domain !== domainName) return false;
             if (subName && info.subGroup !== subName) return false;
             return true;
@@ -1079,10 +1143,47 @@
         openTicketListDrawer(`${prefix} — ${scopeLabel}`, `${list.length} ticket${list.length === 1 ? '' : 's'} in this standup group`, list);
     }
 
+    function inspectStandupQueue(groupName, domainName, subName, mode) {
+        const all = getScopedStandupTickets();
+        const hierMap = buildHierarchyDomainLookup();
+        const metaCache = new Map();
+        let list = all.filter(t => {
+            if (t.group !== groupName) return false;
+            if (domainName === 'Site IT' && subName) {
+                return getTicketDomainAndSub(t, metaCache, hierMap).subGroup === subName;
+            }
+            return true;
+        });
+        if (mode === 'open') list = list.filter(t => !t.isClosed);
+        else if (mode === 'open_breached') list = list.filter(t => !t.isClosed && t.isBreached);
+        const prefix = mode === 'open_breached' ? 'Open SLA Breached' : 'Open Tickets';
+        const subLbl = subName ? ` (${subName})` : '';
+        openTicketListDrawer(`${prefix} — ${groupName}${subLbl}`, `${list.length} ticket${list.length === 1 ? '' : 's'}`, list);
+    }
+
     function inspectStandupQueueEngineer(groupName, engName) {
-        const all = state.filteredTickets || [];
+        const all = getScopedStandupTickets();
         const list = all.filter(t => !t.isClosed && t.group === groupName && (t.technician || 'Unassigned') === engName);
         openTicketListDrawer(`Open Tickets — ${engName}`, `Queue: ${groupName} · ${list.length} open ticket${list.length === 1 ? '' : 's'}`, list);
+    }
+
+    function inspectStandupEngineer(engName, mode) {
+        const all = getScopedStandupTickets();
+        const target = engName || 'Unassigned';
+        const agedHrs = ((typeof state !== 'undefined' && state.settings && Number(state.settings.agedDays)) || 15) * 24;
+        let list = all.filter(t => (t.technician || 'Unassigned') === target);
+        let label = `Engineer: ${target}`;
+        if (mode === 'open') {
+            list = list.filter(t => !t.isClosed);
+            label = `Open Tickets — ${target}`;
+        } else if (mode === 'open_breached') {
+            list = list.filter(t => !t.isClosed && t.isBreached);
+            label = `Open SLA Breached — ${target}`;
+        } else if (mode === 'atrisk_aged') {
+            list = list.filter(t => !t.isClosed && (t.slaState === 'At Risk' || (t.openAgeHrs || 0) >= agedHrs));
+            label = `At Risk / Aged >${Math.round(agedHrs / 24)}d — ${target}`;
+        }
+        openTicketListDrawer(label, `${list.length} assigned ticket${list.length === 1 ? '' : 's'}`, list);
     }
 
     function toggleStandupManagerFilter(mgr) {
@@ -1108,10 +1209,13 @@
         if (typeof showToast === 'function' && cleaned) showToast(`Saved standup note for ${ticketId}`, 'success');
     }
 
-    function flagStandupTicketForEscalation(groupName) {
+    function flagStandupTicketForEscalation(groupName, ticketId) {
         const mgr = typeof getManagerForGroup === 'function' ? getManagerForGroup(groupName) : '';
         if (typeof window.focusEscalationByQueueOrManager === 'function') {
             window.focusEscalationByQueueOrManager(groupName, mgr, true);
+            if (ticketId && typeof showToast === 'function') {
+                showToast(`Escalation brief focused on ${groupName} for ticket ${ticketId}`, 'info');
+            }
         } else if (typeof switchTab === 'function') {
             switchTab('escalations');
         }
@@ -1121,6 +1225,7 @@
         const data = buildStandupData();
         const basisLabel = typeof getActiveBasisLabel === 'function' ? getActiveBasisLabel() : 'Logged in period';
         const notesMap = (typeof state !== 'undefined' && state.settings && state.settings.standupNotes) || {};
+        const safe = v => (typeof csvSafe === 'function' ? csvSafe(v) : v);
         let rows = [];
         if (standupState.mode === 'queue') {
             data.domainTree.forEach(dom => {
@@ -1128,19 +1233,19 @@
                     sub.queues.forEach(q => {
                         const longId = q.longest ? q.longest.ticket.id : '';
                         rows.push({
-                            'Date Basis': basisLabel,
-                            'Large Group / Domain': q.domain,
-                            'Region / Sub-group': q.subGroup || '',
-                            'Queue Name': q.queue,
-                            'Manager': q.manager,
+                            'Date Basis': safe(basisLabel),
+                            'Large Group / Domain': safe(q.domain),
+                            'Region / Sub-group': safe(q.subGroup || ''),
+                            'Queue Name': safe(q.queue),
+                            'Manager': safe(q.manager),
                             'Open Tickets': q.open,
                             'Open Breached SLA': q.openBreached,
                             'Longest Open Age': q.longest ? formatLongestAge(q.longest.ageHrs) : '',
-                            'Longest Open Ticket ID': longId,
-                            'Longest Open Subject': q.longest ? q.longest.ticket.subject : '',
-                            'Longest Open Engineer': q.longest ? (q.longest.ticket.technician || 'Unassigned') : '',
-                            'Standup Note': longId && notesMap[longId] ? notesMap[longId] : '',
-                            'Assigned Engineers': q.engineerList.map(e => `${e.name} (${e.open})`).join('; ')
+                            'Longest Open Ticket ID': safe(longId),
+                            'Longest Open Subject': q.longest ? safe(q.longest.ticket.subject) : '',
+                            'Longest Open Engineer': q.longest ? safe(q.longest.ticket.technician || 'Unassigned') : '',
+                            'Standup Note': longId && notesMap[longId] ? safe(notesMap[longId]) : '',
+                            'Assigned Engineers': safe(q.engineerList.map(e => `${e.name} (${e.open})`).join('; '))
                         });
                     });
                 });
@@ -1149,17 +1254,17 @@
             rows = data.engineerRows.map(e => {
                 const longId = e.longest ? e.longest.ticket.id : '';
                 return {
-                    'Date Basis': basisLabel,
-                    'Assigned Engineer': e.name,
-                    'Large Group / Domain': e.primaryDomain,
-                    'Primary Queue': e.primaryQueue,
-                    'Manager': e.primaryManager,
+                    'Date Basis': safe(basisLabel),
+                    'Assigned Engineer': safe(e.name),
+                    'Large Group / Domain': safe(e.primaryDomain),
+                    'Primary Queue': safe(e.primaryQueue),
+                    'Manager': safe(e.primaryManager),
                     'Open Tickets': e.open,
                     'Open Breached SLA': e.openBreached,
-                    'At Risk / >30d': e.atRiskAged,
+                    [`At Risk / >${data.agedDays}d`]: e.atRiskAged,
                     'Longest Open Age': e.longest ? formatLongestAge(e.longest.ageHrs) : '',
-                    'Longest Open Ticket ID': longId,
-                    'Standup Note': longId && notesMap[longId] ? notesMap[longId] : '',
+                    'Longest Open Ticket ID': safe(longId),
+                    'Standup Note': longId && notesMap[longId] ? safe(notesMap[longId]) : '',
                     'Closed (Period)': e.closed
                 };
             });
@@ -1220,8 +1325,11 @@
             navigator.clipboard.writeText(text).then(() => {
                 if (typeof showToast === 'function') showToast('Copied Morning Standup summary to clipboard', 'success');
             }).catch(() => {
-                if (typeof showToast === 'function') showToast('Could not copy automatically — use Export CSV instead', 'info');
+                if (typeof copyToClipboard === 'function') copyToClipboard(text, 'Copied Morning Standup summary to clipboard');
+                else if (typeof showToast === 'function') showToast('Could not copy automatically — use Export CSV instead', 'info');
             });
+        } else if (typeof copyToClipboard === 'function') {
+            copyToClipboard(text, 'Copied Morning Standup summary to clipboard');
         }
     }
 
@@ -1244,7 +1352,9 @@
     root.toggleStandupQueueEngineers = toggleStandupQueueEngineers;
     root.sortStandupEngineers = sortStandupEngineers;
     root.inspectStandupDomain = inspectStandupDomain;
+    root.inspectStandupQueue = inspectStandupQueue;
     root.inspectStandupQueueEngineer = inspectStandupQueueEngineer;
+    root.inspectStandupEngineer = inspectStandupEngineer;
     root.exportStandupReportCsv = exportStandupReportCsv;
     root.copyStandupSummary = copyStandupSummary;
 })(typeof window !== 'undefined' ? window : globalThis);

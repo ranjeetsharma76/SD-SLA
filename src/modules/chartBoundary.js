@@ -7,9 +7,29 @@
     'use strict';
 
     const resizeObservers = new Map();
+    const pendingFrames = new Map();
     const DEFAULT_FALLBACK = 'No valid data available for this chart';
 
+    function escHtml(val) {
+        if (typeof escapeHtml === 'function') return escapeHtml(val);
+        return String(val == null ? '' : val)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    function cancelPendingFrame(canvasId) {
+        const rafId = pendingFrames.get(canvasId);
+        if (rafId != null) {
+            try { cancelAnimationFrame(rafId); } catch (_) { /* noop */ }
+            pendingFrames.delete(canvasId);
+        }
+    }
+
     function disconnectObserver(canvasId) {
+        cancelPendingFrame(canvasId);
         const obs = resizeObservers.get(canvasId);
         if (obs) {
             try { obs.disconnect(); } catch (_) { /* noop */ }
@@ -52,9 +72,9 @@
             fb.className = 'absolute inset-0 flex flex-col items-center justify-center rounded-xl bg-slate-50 border border-dashed border-slate-200 px-4 text-center';
             wrap.appendChild(fb);
         }
-        const safeMsg = typeof escapeHtml === 'function' ? escapeHtml(message || DEFAULT_FALLBACK) : String(message || DEFAULT_FALLBACK);
+        const safeMsg = escHtml(message || DEFAULT_FALLBACK);
         const safeSub = subtitle
-            ? `<p class="text-[11px] text-slate-400 mt-1 max-w-xs">${typeof escapeHtml === 'function' ? escapeHtml(subtitle) : String(subtitle)}</p>`
+            ? `<p class="text-[11px] text-slate-400 mt-1 max-w-xs">${escHtml(subtitle)}</p>`
             : '';
         fb.innerHTML = `
             <div class="w-9 h-9 rounded-xl bg-white border border-slate-200 text-slate-400 flex items-center justify-center mb-2 shadow-xs">
@@ -102,11 +122,10 @@
         };
 
         let mountedChart = null;
-        let rafId = null;
 
         const tryMountOrResize = () => {
             if (!document.body.contains(canvas)) {
-                disconnectObserver(canvasId);
+                destroyExistingChart(canvasId);
                 return;
             }
             if (!hasSize()) return;
@@ -126,16 +145,21 @@
                 const entry = entries && entries[0];
                 const w = entry ? entry.contentRect.width : wrap.clientWidth;
                 if (w <= 0) return;
-                if (rafId) cancelAnimationFrame(rafId);
-                rafId = requestAnimationFrame(() => {
-                    rafId = null;
+                cancelPendingFrame(canvasId);
+                const nextId = requestAnimationFrame(() => {
+                    pendingFrames.delete(canvasId);
                     tryMountOrResize();
                 });
+                pendingFrames.set(canvasId, nextId);
             });
             observer.observe(wrap);
             resizeObservers.set(canvasId, observer);
         } else if (!mountedChart) {
-            requestAnimationFrame(tryMountOrResize);
+            const nextId = requestAnimationFrame(() => {
+                pendingFrames.delete(canvasId);
+                tryMountOrResize();
+            });
+            pendingFrames.set(canvasId, nextId);
         }
     }
 

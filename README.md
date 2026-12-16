@@ -1,11 +1,11 @@
-# Service Desk SLA & KPI Suite — v3
+# Indozuki ServicePulse — ITSM KPI, SLA & Escalation Intelligence
 
 A single-file, browser-only reporting tool for Zoho SDM / ServiceDesk Plus ticket exports.
 It is built for monthly service reviews (MSR), quarterly business reviews (QBR) and the daily SLA watch.
 
 ## What to deploy
 
-`dist/SD-SLA-Suite.html` is the production file. It is fully self-contained:
+`dist/Indozuki-ServicePulse.html` is the production file. It is fully self-contained:
 
 | Concern | How it is handled |
 |---|---|
@@ -23,11 +23,12 @@ Requires Node.js 18 or later.
 
 ```bash
 npm ci            # installs the exact pinned versions from package-lock.json
-npm run build     # -> dist/SD-SLA-Suite.html
+npm run build     # -> dist/Indozuki-ServicePulse.html
 npm run check     # build + fail if any external URL is referenced
+npm test          # run unit & integration tests
 ```
 
-Edit `src/index.html` and rebuild the distributable after making application changes. Never add `<script src="https://...">` or `<link href="https://...">`: the build refuses them.
+Edit `src/index.html` or `src/modules/*.js` and rebuild the distributable after making application changes. Never add `<script src="https://...">` or `<link href="https://...">`: the build refuses them.
 
 ## Using it
 

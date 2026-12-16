@@ -171,19 +171,20 @@
                     ? 'Please review the queue health summary below and prioritize upcoming SLA deadlines and aged tickets.'
                     : 'Please review period SLA performance and share corrective actions for any queues below target.';
 
+        const slaColorFor = r => !r.slaEvaluable ? '#94A3B8' : r.slaPct >= tgt ? '#0D9488' : r.slaPct >= getMinSlaPct() ? '#D97706' : '#DC2626';
         const rowsHtml = breakdownRows.map(r => !isPeriodic
             ? `<tr>
                 <td style="padding:8px 10px;border-bottom:1px solid #E2E8F0;font-weight:700;color:#0F172A">${esc(r.label)}${r.subLabel ? `<div style="font-size:10.5px;font-weight:400;color:#64748B">${esc(r.subLabel)}</div>` : ''}</td>
                 <td style="padding:8px 10px;border-bottom:1px solid #E2E8F0;text-align:right;font-variant-numeric:tabular-nums">${r.open}</td>
                 <td style="padding:8px 10px;border-bottom:1px solid #E2E8F0;text-align:right;font-weight:700;font-variant-numeric:tabular-nums;color:${r.overdue ? '#DC2626' : '#475569'}">${r.overdue}</td>
                 <td style="padding:8px 10px;border-bottom:1px solid #E2E8F0;text-align:right;font-weight:${r.p1Overdue ? '700' : '400'};font-variant-numeric:tabular-nums;color:${r.p1Overdue ? '#991B1B' : '#475569'}">${r.p1Overdue}</td>
-                <td style="padding:8px 10px;border-bottom:1px solid #E2E8F0;text-align:right;font-weight:700;font-variant-numeric:tabular-nums;color:${!r.slaEvaluable ? '#94A3B8' : r.slaPct < tgt ? '#DC2626' : '#0D9488'}">${r.slaEvaluable ? r.slaPct.toFixed(1) + '%' : 'N/A'}</td>
+                <td style="padding:8px 10px;border-bottom:1px solid #E2E8F0;text-align:right;font-weight:700;font-variant-numeric:tabular-nums;color:${slaColorFor(r)}">${r.slaEvaluable ? r.slaPct.toFixed(1) + '%' : 'N/A'}</td>
                 <td style="padding:8px 10px;border-bottom:1px solid #E2E8F0;text-align:center"><span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:10.5px;font-weight:700;${pillStyle(r.status)}">${esc(r.status)}</span></td>
             </tr>`
             : `<tr>
                 <td style="padding:8px 10px;border-bottom:1px solid #E2E8F0;font-weight:700;color:#0F172A">${esc(r.label)}${r.subLabel ? `<div style="font-size:10.5px;font-weight:400;color:#64748B">${esc(r.subLabel)}</div>` : ''}</td>
                 <td style="padding:8px 10px;border-bottom:1px solid #E2E8F0;text-align:right;font-variant-numeric:tabular-nums">${r.total}</td>
-                <td style="padding:8px 10px;border-bottom:1px solid #E2E8F0;text-align:right;font-weight:700;font-variant-numeric:tabular-nums;color:${!r.slaEvaluable ? '#94A3B8' : r.slaPct < tgt ? '#DC2626' : '#0D9488'}">${r.slaEvaluable ? r.slaPct.toFixed(1) + '%' : 'N/A'}</td>
+                <td style="padding:8px 10px;border-bottom:1px solid #E2E8F0;text-align:right;font-weight:700;font-variant-numeric:tabular-nums;color:${slaColorFor(r)}">${r.slaEvaluable ? r.slaPct.toFixed(1) + '%' : 'N/A'}</td>
                 <td style="padding:8px 10px;border-bottom:1px solid #E2E8F0;text-align:right;font-variant-numeric:tabular-nums">${r.breaches}</td>
                 <td style="padding:8px 10px;border-bottom:1px solid #E2E8F0;text-align:center"><span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:10.5px;font-weight:700;${pillStyle(r.status)}">${esc(r.status)}</span></td>
             </tr>`).join('');
@@ -233,7 +234,7 @@
                     <tbody>${rowsHtml || '<tr><td colspan="6" style="padding:12px;color:#64748B;text-align:center">No queues assigned yet for this selection.</td></tr>'}</tbody>
                 </table>
 
-                ${detailSlice.length ? `<div style="font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:0.5px;color:#475569;margin-bottom:6px">Top Critical &amp; Overdue Tickets (Showing ${detailSlice.length} of ${flagged.length})</div>
+                ${detailSlice.length ? `<div style="font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:0.5px;color:#475569;margin-bottom:6px">${isPeriodic ? 'Resolved SLA Breaches' : 'Top Critical &amp; Overdue Tickets'} (Showing ${detailSlice.length} of ${flagged.length})</div>
                 <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;font-size:11.5px;margin-bottom:14px;border:1px solid #E2E8F0">
                     <thead><tr style="background:#F1F5F9;color:#334155">
                         <th style="padding:7px 8px;border-bottom:1px solid #CBD5E1;text-align:left">Ticket</th>
@@ -278,6 +279,7 @@
             actionText,
             periodLabel,
             chartTitle,
+            chartImg,
             includeChart,
             includeTickets
         };
@@ -339,11 +341,11 @@
             drawRoundRect(pad, y, W - pad * 2, 48, 8, '#FEF2F2', '#FECACA');
             ctx.fillStyle = '#991B1B';
             ctx.font = 'bold 12px Arial, sans-serif';
-            ctx.fillText('ESCALATION TRIGGERED: ' + report.health.reasons.join(' · '), pad + 14, y + 20);
+            ctx.fillText('ESCALATION TRIGGERED: ' + report.health.reasons.join(' · '), pad + 14, y + 20, W - pad * 2 - 28);
             ctx.fillStyle = '#7F1D1D';
             ctx.font = '11px Arial, sans-serif';
             const ccLine = payload.cc ? `CC: ${payload.cc.slice(0, 95)}` : 'Immediate owner review & recovery ETA requested.';
-            ctx.fillText(ccLine, pad + 14, y + 37);
+            ctx.fillText(ccLine, pad + 14, y + 37, W - pad * 2 - 28);
             y += 64;
         }
 
@@ -415,9 +417,10 @@
         }
 
         // Breakdown Table
+        const extraRowsCount = Math.max(0, (payload.breakdownRows || []).length - qRows.length);
         ctx.fillStyle = '#475569';
         ctx.font = 'bold 11.5px Arial, sans-serif';
-        ctx.fillText(report.breakdownHeading.toUpperCase(), pad, y + 12);
+        ctx.fillText(report.breakdownHeading.toUpperCase() + (extraRowsCount > 0 ? ` (TOP ${qRows.length} OF ${payload.breakdownRows.length})` : ''), pad, y + 12);
         y += 20;
         drawRoundRect(pad, y, W - pad * 2, qTableH, 8, '#FFFFFF', '#E2E8F0');
         ctx.fillStyle = '#F1F5F9';
@@ -437,11 +440,12 @@
                 if (idx % 2 === 1) { ctx.fillStyle = '#F8FAFC'; ctx.fillRect(pad + 1, ry, W - pad * 2 - 2, 30); }
                 ctx.fillStyle = '#0F172A'; ctx.font = 'bold 11.5px Arial, sans-serif';
                 const rowLabel = r.subLabel ? `${r.label} (${r.subLabel})` : r.label;
-                ctx.fillText(rowLabel.slice(0, 44), pad + 16, ry + 19);
+                ctx.fillText(rowLabel.slice(0, 44), pad + 16, ry + 19, 355);
                 ctx.font = '11.5px Arial, sans-serif';
+                const rowSlaCol = !r.slaEvaluable ? '#94A3B8' : r.slaPct >= getTargetPct() ? '#0D9488' : r.slaPct >= getMinSlaPct() ? '#D97706' : '#DC2626';
                 if (payload.isPeriodic) {
                     ctx.fillStyle = '#334155'; ctx.fillText(String(r.total), pad + 410, ry + 19);
-                    ctx.fillStyle = !r.slaEvaluable ? '#94A3B8' : r.slaPct < getTargetPct() ? '#DC2626' : '#0D9488';
+                    ctx.fillStyle = rowSlaCol;
                     ctx.font = 'bold 11.5px Arial, sans-serif';
                     ctx.fillText(r.slaEvaluable ? r.slaPct.toFixed(1) + '%' : 'N/A', pad + 540, ry + 19);
                     ctx.fillStyle = '#334155'; ctx.font = '11.5px Arial, sans-serif';
@@ -453,7 +457,7 @@
                     ctx.fillText(String(r.overdue), pad + 475, ry + 19);
                     ctx.fillStyle = r.p1Overdue ? '#991B1B' : '#334155';
                     ctx.fillText(String(r.p1Overdue), pad + 575, ry + 19);
-                    ctx.fillStyle = !r.slaEvaluable ? '#94A3B8' : r.slaPct < getTargetPct() ? '#DC2626' : '#0D9488';
+                    ctx.fillStyle = rowSlaCol;
                     ctx.font = 'bold 11.5px Arial, sans-serif';
                     ctx.fillText(r.slaEvaluable ? r.slaPct.toFixed(1) + '%' : 'N/A', pad + 670, ry + 19);
                 }
@@ -468,7 +472,7 @@
         if (tRows.length) {
             ctx.fillStyle = '#475569';
             ctx.font = 'bold 11.5px Arial, sans-serif';
-            ctx.fillText(`TOP CRITICAL & OVERDUE TICKETS (${tRows.length} OF ${payload.flaggedCount})`, pad, y + 12);
+            ctx.fillText(`${payload.isPeriodic ? 'RESOLVED SLA BREACHES' : 'TOP CRITICAL & OVERDUE TICKETS'} (${tRows.length} OF ${payload.flaggedCount})`, pad, y + 12);
             y += 20;
             const th = 30 + tRows.length * 28;
             drawRoundRect(pad, y, W - pad * 2, th, 8, '#FFFFFF', '#E2E8F0');
